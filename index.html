@@ -12014,6 +12014,32 @@ body:has(#miniProfBottomNav.visible) #app{padding-bottom:110px}
  },true);
 })();
 </script>
+<style id="mmp-v62-09-libelles">
+/* L'icône reprend sa vraie taille : le libellé se place dessous, sans chevauchement. */
+html body #mmp-account-panel #mmp-family-box .mmp-family-dashboard .mmp-dashboard-tile{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;overflow:hidden!important}
+html body #mmp-account-panel #mmp-family-box .mmp-family-dashboard .mmp-dashboard-tile>.mmp-tile-icon{display:flex!important;align-items:center!important;justify-content:center!important;position:static!important;transform:none!important;flex:0 0 auto!important;width:100%!important;height:58px!important;margin:0!important;padding:0!important;background:none!important;border-radius:0!important;box-shadow:none!important;font-size:48px!important;line-height:1!important}
+html body #mmp-account-panel #mmp-family-box .mmp-family-dashboard .mmp-dashboard-tile>span:last-child{display:block!important;position:static!important;transform:none!important;width:100%!important;margin:0!important;line-height:1.3!important;text-align:center!important}
+@media screen and (min-width:900px){
+ html body #mmp-account-panel #mmp-family-box .mmp-family-dashboard .mmp-dashboard-tile{height:158px!important;gap:14px!important;font-size:16px!important}
+ html body #mmp-account-panel #mmp-family-box .mmp-family-dashboard .mmp-dashboard-tile>.mmp-tile-icon{height:78px!important;font-size:64px!important}
+}
+</style>
+<style id="mmp-v62-10-medailles-visibles">
+/* PC : page élève plus compacte, médailles au-dessus de la barre du menu (inchangée). */
+@media screen and (min-width:900px){
+ html body #app #mmp-student-workspace{padding:10px 16px!important;margin-top:4px!important;margin-bottom:0!important}
+ html body #app #mmp-student-workspace .mmp-sw-head{display:none!important}
+ html body #app #mmp-student-workspace .mmp-sw-metric{display:flex!important;align-items:baseline!important;gap:10px!important;padding:8px 14px!important;min-height:0!important}
+ html body #app #mmp-student-workspace .mmp-sw-metric strong{font-size:24px!important}
+ html body #app #mmp-student-workspace .mmp-sw-metric span{font-size:14px!important}
+ html body #app #mmp-student-workspace .mmp-sw-bottom{margin-top:8px!important}
+ html body #app #mmp-student-workspace .mmp-sw-section{padding:10px 14px!important;min-height:0!important}
+ html body #app #mmp-student-workspace .mmp-sw-section h3{margin:0 0 4px!important}
+ html body #app #mmp-student-workspace .mmp-sw-bottom .mmp-sw-section:nth-child(2) ul{display:flex!important;flex-wrap:wrap!important;justify-content:space-around!important;gap:8px!important;padding:0!important;margin:0!important}
+ html body #app #mmp-student-workspace .mmp-sw-bottom .mmp-medaille{flex-direction:column!important;gap:4px!important;margin:0!important;text-align:center!important}
+ html body:has(#miniProfBottomNav.visible) #app{padding-bottom:160px!important}
+}
+</style>
 </body>
 <!-- v61.19 : restauration complète du logo et des choix de navigation ; ajustements sans suppression de menus. -->
 <!-- v60.27 : restauration du catalogue CP et aperçu des parcours même avec un profil enfant verrouillé. -->
