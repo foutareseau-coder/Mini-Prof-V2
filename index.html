@@ -12040,6 +12040,48 @@ html body #mmp-account-panel #mmp-family-box .mmp-family-dashboard .mmp-dashboar
  html body:has(#miniProfBottomNav.visible) #app{padding-bottom:160px!important}
 }
 </style>
+<script id="mmp-v62-11-moyenne">
+/* La moyenne reste toujours visible dans la page d'accueil de l'élève. */
+(function(){
+ var app=document.getElementById('app');if(!app)return;
+ function placer(){
+  var zone=document.getElementById('mmp-student-workspace'),reperes=zone&&zone.querySelector('.mmp-sw-metrics');
+  if(!reperes||typeof window.moyenneGeneraleMiniProf!=='function')return;
+  var enfant=null;try{enfant=window.miniProfAccount.getActiveChild();}catch(e){}
+  if(!enfant)return;
+  var cat={'6ème':window.S6,'5ème':window.S5,'4ème':window.S4,'3ème':window.S3}[String(enfant.school_level||'').trim()]||window.S;
+  var bilan=window.moyenneGeneraleMiniProf(cat);
+  var note=bilan?String(bilan.note).replace('.',',')+'/20':'—';
+  var carte=zone.querySelector('.mmp-student-average');
+  if(!carte){
+   carte=document.createElement('section');carte.className='mmp-student-average';
+   carte.innerHTML='<div class="mmp-average-icon" aria-hidden="true">📊</div><div class="mmp-average-copy"><b>Ma moyenne générale</b><strong></strong><small></small></div>';
+   reperes.parentNode.insertBefore(carte,reperes);
+  }
+  var n=carte.querySelector('strong'),d=carte.querySelector('small');
+  var detail=bilan?'Dernière note de chaque matière évaluée ('+bilan.matieres+')':'Termine un quiz pour calculer ta moyenne';
+  if(n.textContent!==note)n.textContent=note;
+  if(d.textContent!==detail)d.textContent=detail;
+  /* Évite un doublon placé ailleurs sur la page. */
+  app.querySelectorAll('.mmp-student-average').forEach(function(x){if(!zone.contains(x))x.remove();});
+ }
+ new MutationObserver(placer).observe(app,{childList:true,subtree:true});
+ placer();
+})();
+</script>
+<style id="mmp-v62-11-moyenne-style">
+@media screen and (min-width:900px){
+ html body #app #mmp-student-workspace .mmp-student-average{margin:0 0 8px!important;padding:8px 14px!important}
+}
+</style>
+<style id="mmp-v62-12-un-seul-defilement">
+/* Espace parent ouvert : la page derrière ne défile plus, il ne reste qu'une barre. */
+html:has(#mmp-account-overlay[style*="display: flex"]),html:has(#mmp-account-overlay[style*="display: flex"]) body,html:has(#mmp-fam),html:has(#mmp-fam) body{overflow:hidden!important}
+html body #mmp-account-overlay[style*="display: flex"]{box-sizing:border-box!important;overflow-x:hidden!important;overflow-y:auto!important;align-items:flex-start!important;justify-content:center!important}
+html body #mmp-account-overlay[style*="display: flex"] #mmp-account-panel{box-sizing:border-box!important;max-width:min(980px,100%)!important;min-width:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0 auto!important}
+/* Le tableau de bord ouvert par-dessus masque la barre du dessous. */
+html:has(#mmp-fam) #mmp-account-overlay{overflow:hidden!important}
+</style>
 </body>
 <!-- v61.19 : restauration complète du logo et des choix de navigation ; ajustements sans suppression de menus. -->
 <!-- v60.27 : restauration du catalogue CP et aperçu des parcours même avec un profil enfant verrouillé. -->
