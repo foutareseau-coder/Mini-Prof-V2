@@ -11490,7 +11490,7 @@ setTimeout(init,700);
   var rewards=text('section','mmp-sw-section','');rewards.appendChild(text('h3','','Mes récompenses'));var rewardList=document.createElement('ul');rewardList.className='mmp-sw-list';rewardList.appendChild(text('li','','🏅 Les récompenses se débloquent avec tes résultats aux quiz.'));rewards.appendChild(rewardList);bottom.appendChild(rewards);root.appendChild(bottom);
   var profilePanel=text('section','mmp-sw-profile','');profilePanel.id=dashboardId+'-profile';profilePanel.append(text('strong','','Mon profil'),text('p','',name),text('p','',level),text('p','','Tes données de progression et tes résultats sont associés à ce profil.'));root.appendChild(profilePanel);
   var anchor=app.querySelector('.profile-bar');if(anchor)anchor.insertAdjacentElement('afterend',root);else app.insertBefore(root,app.firstChild);
-  if(client&&client.from){client.from('quiz_results').select('score,completed_at').eq('child_id',activeId).order('completed_at',{ascending:false}).limit(100).then(function(r){if(!byId(dashboardId)||!byId(dashboardId).isConnected||!active()||active().id!==activeId)return;if(r.error)return;var rows=r.data||[],avgVal=rows.length?(rows.reduce(function(s,x){return s+Number(x.score||0);},0)/rows.length).toFixed(1)+'/20':'0';var rewardCount=rows.filter(function(x){return Number(x.score)>=12;}).length;var m=byId(dashboardId).querySelectorAll('.mmp-sw-metric strong');if(m.length>=4){m[2].textContent=String(rows.length);m[3].textContent=String(rewardCount);}var rl=byId(dashboardId).querySelector('.mmp-sw-bottom .mmp-sw-section:nth-child(2) ul');if(rl){rl.replaceChildren();if(!rows.length)rl.appendChild(text('li','','Pas encore de récompense : continue à apprendre !'));else{var gold=rows.filter(function(x){return Number(x.score)>=16;}).length,silver=rows.filter(function(x){return Number(x.score)>=14&&Number(x.score)<16;}).length,bronze=rows.filter(function(x){return Number(x.score)>=12&&Number(x.score)<14;}).length;[[gold,'🏆 Or'],[silver,'🥈 Argent'],[bronze,'🥉 Bronze']].forEach(function(x){if(x[0]){var li=text('li','mmp-medaille','');li.append(text('span','mmp-medaille-ico',x[1].split(' ')[0]),text('strong','',x[1].split(' ')[1]+' : '+x[0]));rl.appendChild(li);}});if(!gold&&!silver&&!bronze)rl.appendChild(text('li','','Tes prochains bons résultats te feront gagner une récompense.'));}}});}
+  if(client&&client.from){client.from('quiz_results').select('score,completed_at').eq('child_id',activeId).order('completed_at',{ascending:false}).limit(100).then(function(r){if(!byId(dashboardId)||!byId(dashboardId).isConnected||!active()||active().id!==activeId)return;if(r.error)return;var rows=r.data||[],avgVal=rows.length?(rows.reduce(function(s,x){return s+Number(x.score||0);},0)/rows.length).toFixed(1)+'/20':'0';var rewardCount=rows.filter(function(x){return Number(x.score)>=12;}).length;var m=byId(dashboardId).querySelectorAll('.mmp-sw-metric strong');if(m.length>=4){m[2].textContent=String(rows.length);m[3].textContent=String(rewardCount);}var rl=byId(dashboardId).querySelector('.mmp-sw-bottom .mmp-sw-section:nth-child(2) ul');if(rl){rl.replaceChildren();if(!rows.length)rl.appendChild(text('li','','Pas encore de récompense : continue à apprendre !'));else{var gold=rows.filter(function(x){return Number(x.score)>=19;}).length,silver=rows.filter(function(x){return Number(x.score)>=15&&Number(x.score)<19;}).length,bronze=rows.filter(function(x){return Number(x.score)>=12&&Number(x.score)<15;}).length;[[gold,'🏆 Trophée'],[silver,'🥈 Argent'],[bronze,'🥉 Bronze']].forEach(function(x){{var li=text('li','mmp-medaille','');li.append(text('span','mmp-medaille-ico',x[1].split(' ')[0]),text('strong','',x[1].split(' ')[1]+' : '+x[0]));rl.appendChild(li);}});if(!gold&&!silver&&!bronze)rl.appendChild(text('li','','Tes prochains bons résultats te feront gagner une récompense.'));}}});}
  }
  function ensureReturn(){var b=byId(returnId);if(!b){b=document.createElement('button');b.id=returnId;b.type='button';b.textContent='Se déconnecter';b.addEventListener('click',goMain);document.body.appendChild(b);}b.style.display=isStudentWorkspace()?'inline-flex':'none';}
  function goMain(){var api=account();if(api&&typeof api.logoutStudent==='function')api.logoutStudent();var ov=byId('mmp-account-overlay');if(ov){ov.style.display='none';ov.setAttribute('aria-hidden','true');ov.classList.remove('mmp-parent-modal-scroll');}document.body.classList.remove('mmp-account-required','mmp-parent-modal-open');document.documentElement.classList.remove('mmp-parent-modal-open');var access=byId('mmp-student-access');if(access)access.hidden=true;var cover=byId('cover');if(cover)cover.style.display='none';var gate=byId('mmp-entry-choice');if(gate){gate.hidden=false;gate.style.display='flex';gate.style.visibility='visible';gate.style.pointerEvents='auto';}var b=byId(returnId);if(b)b.style.display='none';window.scrollTo(0,0);}
@@ -11687,6 +11687,8 @@ window.addEventListener('load',function(){
   if(mode==='rewards'){
    var g=rows.filter(function(r){return Number(r.score)>=12;});
    if(!g.length)return ligne(c,'Pas encore de récompense (à partir de 12/20 à un quiz).');
+   var nb=[0,0,0];g.forEach(function(r){var n=Number(r.score);nb[n>=19?0:n>=15?1:2]++;});
+   ligne(c,'🏆 Trophées : '+nb[0]+' · 🥈 Argent : '+nb[1]+' · 🥉 Bronze : '+nb[2]);
    g.forEach(function(r){var n=Number(r.score),t=n>=19?'🏆 Trophée':n>=15?'🥈 Médaille d’argent':'🥉 Médaille de bronze';var l=el('div','','ligne mmp-medaille');l.append(el('span',t.split(' ')[0],'mmp-medaille-ico'),el('span',t.slice(t.indexOf(' ')+1)+' — '+(r.subject_name||'Matière')+' ('+note(n)+') · '+jour(r.completed_at)));c.appendChild(l);});
    return;
   }
@@ -12082,6 +12084,33 @@ html body #mmp-account-overlay[style*="display: flex"] #mmp-account-panel{box-si
 /* Le tableau de bord ouvert par-dessus masque la barre du dessous. */
 html:has(#mmp-fam) #mmp-account-overlay{overflow:hidden!important}
 </style>
+<style id="mmp-v62-14-un-seul-menu">
+/* Seule la barre du bas reste : le second menu et son titre sont masqués. */
+html body #app:not(#x):not(#y) .mmp-student-dashboard.mmp-student-dashboard,
+html body #app:not(#x):not(#y) .home-welcome.home-welcome{display:none!important}
+</style>
+<style id="mmp-v62-15-matieres-style">
+/* Accueil : tableau de bord seul. Bouton Matière : liste des matières seule. */
+body:not(.mmp-voir-matieres) #app:has(#mmp-student-workspace) :is(.home-section-title,.home-section-title ~ p.sub,.home-parcours,:has(> .subject-tile)){display:none!important}
+body.mmp-voir-matieres #app:has(.subject-tile) #mmp-student-workspace{display:none!important}
+</style>
+<script id="mmp-v62-15-matieres">
+(function(){
+ window.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('button,a');if(!b)return;
+  var nav=b.closest('#miniProfBottomNav');
+  if(nav){
+   if(b.dataset.dest==='subjects')document.body.classList.add('mmp-voir-matieres');
+   else if(b.dataset.dest==='home')document.body.classList.remove('mmp-voir-matieres');
+   return;
+  }
+  var t=(b.textContent||'').toLowerCase();
+  /* Les retours « Matières » ramènent à la liste ; accueil et connexion, au tableau de bord. */
+  if(/mati[eè]re/.test(t))document.body.classList.add('mmp-voir-matieres');
+  else if(/accueil|connect|espace/.test(t))document.body.classList.remove('mmp-voir-matieres');
+ },true);
+})();
+</script>
 </body>
 <!-- v61.19 : restauration complète du logo et des choix de navigation ; ajustements sans suppression de menus. -->
 <!-- v60.27 : restauration du catalogue CP et aperçu des parcours même avec un profil enfant verrouillé. -->
