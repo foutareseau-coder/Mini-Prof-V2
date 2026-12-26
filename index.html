@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<!-- Mon Mini-Prof v62.35 — cohérence matière/exemples : remplacement du lien sciences hors objectif dans la leçon Fractions de 4e. -->
+<!-- Mon Mini-Prof v62.45 — rattachement prudent des questions aux leçons existantes. -->
 <html lang="fr">
 <head>
 <meta charset="utf-8"/>
@@ -3169,6 +3169,49 @@ function preparerToutesLesBanquesQuiz(){
 }
 preparerToutesLesBanquesQuiz();
 
+/* v62.45 — rattachement prudent des questions aux leçons existantes.
+   Aucun énoncé ni choix de réponse n'est créé ou réécrit ici.
+   Les liens explicites sont conservés ; l'inférence n'est appliquée qu'en cas
+   de correspondance lexicale nette avec le titre/contenu d'une seule leçon. */
+function rattacherQuestionsAuxLeconsMiniProf(){
+ var groupes=[S4,S6,S5,S3];
+ if(typeof LYCEE!=='undefined')Object.keys(LYCEE).forEach(function(n){groupes.push(LYCEE[n])});
+ var stop=('avec dans pour par une des les aux leur leurs cette cet sont être avoir quel quelle quels quelles comment pourquoi quand dans alors aussi plus moins entre depuis vers sous sur que qui quoi dont peut comme tout tous toute toutes sans avec elle elles ils nous vous').split(/\s+/);
+ var exclus=Object.create(null);stop.forEach(function(w){exclus[w]=1});
+ function tokens(v){return texteQuizPropre(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').split(/\s+/).filter(function(w){return w.length>=4&&!exclus[w]&&!/^\d+$/.test(w)});}
+ var bilan={examines:0,liensExplicites:0,liensAutomatiques:0,sansLien:0};
+ groupes.forEach(function(g){(g||[]).forEach(function(matiere){
+  if(!matiere||!Array.isArray(matiere.q)||!Array.isArray(matiere.f)||!matiere.f.length)return;
+  var lecons=matiere.f.map(function(lecon,index){
+   var titre=Array.isArray(lecon)?lecon[0]:'';
+   var contenu=Array.isArray(lecon)?[lecon[0],lecon[1],lecon[2]].join(' '):'';
+   var ts=tokens(titre), uniques=Object.create(null);ts.forEach(function(t){uniques[t]=1});
+   return {index:index,title:texteQuizPropre(titre),tokens:Object.keys(uniques),all:Object.create(null)};
+  });
+  lecons.forEach(function(l){tokens(Array.isArray(matiere.f[l.index])?matiere.f[l.index].slice(0,3):'').forEach(function(t){l.all[t]=1})});
+  matiere.q.forEach(function(q){
+   if(!Array.isArray(q))return;bilan.examines++;
+   if(Number.isInteger(q._lessonIndex)&&q._lessonIndex>=0&&q._lessonIndex<lecons.length){
+    q._lessonTitle=q._lessonTitle||lecons[q._lessonIndex].title;
+    q._lessonLinkSource=q._lessonLinkSource||'explicite';bilan.liensExplicites++;return;
+   }
+   var corpus=tokens([q[0],q[3],q[1]].join(' ')), present=Object.create(null);corpus.forEach(function(t){present[t]=1});
+   var scores=lecons.map(function(l){
+    var titreScore=l.tokens.reduce(function(n,t){return n+(present[t]?1:0)},0);
+    var contenuScore=Object.keys(l.all).reduce(function(n,t){return n+(present[t]?1:0)},0);
+    return {lesson:l,score:titreScore*3+contenuScore*0.25,titreScore:titreScore};
+   }).sort(function(a,b){return b.score-a.score});
+   var best=scores[0],second=scores[1];
+   // Deux mots du titre, ou un terme très distinctif et un écart net.
+   if(best&&best.score>=3&&(best.titreScore>=2||(best.titreScore>=1&&best.score-(second?second.score:0)>=2.5))&&(!second||best.score-second.score>=1.5)){
+    q._lessonIndex=best.lesson.index;q._lessonTitle=best.lesson.title;q._lessonLinkSource='correspondance-lexicale-v6245';bilan.liensAutomatiques++;
+   }else bilan.sansLien++;
+  });
+ });});
+ return bilan;
+}
+var bilanRattachementLeconsMiniProf=rattacherQuestionsAuxLeconsMiniProf();
+
 function home(){stopT();
  var nom=profilEleve.nom?('Bonjour '+profilEleve.nom+' !'):'Bienvenue !';
  var h='<div class="profile-bar"><div style="display:flex;align-items:center;gap:10px"><div class="profile-avatar">'+(profilEleve.avatar||'🎓')+'</div><div><b>'+nom+'</b><br><small>Classe : '+profilEleve.classe+'</small></div></div><button onclick="modifierProfil()">⚙️ Mon profil</button></div>'+
@@ -4357,9 +4400,13 @@ function shuf(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math
 /* v59.72 — Bouton Envoyer de l’assistant compact pendant le chargement ; validation des réponses libres conservée. */
 /* v59.70 — CP/CE1/CE2 : quiz sans saisie écrite, uniquement à choix cliquables. */
 /* v59.69 — enrichissement transversal des banques de quiz à partir des exercices réellement rédigés dans chaque matière. */
+/* v62.42 — alignement du générateur local avec la règle CM1 sans réponse libre. */
+/* v62.43 — mémorisation locale des corrections IA valides, limitée à 120 entrées et 30 jours. */
+/* v62.47 — questions de réinvestissement extraites des défis et corrections propres à chaque leçon. */
 function enrichirBanqueQuizDepuisExercices(s){
- // CP, CE1 et CE2 : les quiz restent exclusivement interactifs, sans rédaction.
- if(['CP','CE1','CE2'].indexOf(String(profilEleve&&profilEleve.classe||''))>=0)return 0;
+ // CP, CE1, CE2 et CM1 : les quiz restent exclusivement interactifs, sans rédaction.
+ // Ne pas injecter des questions ouvertes qui seront ensuite filtrées par quiz().
+ if(['CP','CE1','CE2','CM1'].indexOf(String(profilEleve&&profilEleve.classe||''))>=0)return 0;
  if(!s||!Array.isArray(s.q)||!Array.isArray(s.x)||s._quizExercicesIntegres)return 0;
  var normaliser=function(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim()};
  var deja=Object.create(null);
@@ -4376,10 +4423,85 @@ function enrichirBanqueQuizDepuisExercices(s){
   if(/^\[(?:brevet|eps|projet|strategie|securite|atelier|defi|revision)[^\]]*\]$/i.test(enonce))return;
   var q=[enonce,[correction],0,'Compare ta réponse à la correction. Repère les étapes ou les éléments indispensables et vérifie que tu as bien répondu à toute la consigne.'];
   q._type='ouverte';q._niveauQuiz='reinvestir';q._source='exercices-existants-v5969';
-  q._lessonIndex=-1; // v62.27 : un exercice ajouté au quiz n'est pas lié à une leçon par simple rang.
+  // v62.46 : rattachement prudent des exercices importés à une leçon.
+  // Le rang de l'exercice n'est jamais utilisé : seuls les mots du titre de
+  // leçon présents dans l'énoncé/correction peuvent établir le lien.
+  q._lessonIndex=-1;
+  if(Array.isArray(s.f)&&s.f.length){
+   var stopMots={avec:1,dans:1,pour:1,par:1,une:1,des:1,les:1,aux:1,leur:1,cette:1,cet:1,sont:1,etre:1,avoir:1,quel:1,quelle:1,quels:1,quelles:1,comment:1,pourquoi:1,quand:1,alors:1,aussi:1,plus:1,moins:1,entre:1,depuis:1,vers:1,sous:1,sur:1,quoi:1,dont:1,peut:1,comme:1,tout:1,tous:1,toute:1,toutes:1,sans:1};
+   function motsLien(v){return Array.from(new Set(String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').split(/\s+/).map(function(w){return w.length>5?w.replace(/s$/,''):w}).filter(function(w){return w.length>=4&&!stopMots[w]&&!/^\d+$/.test(w)})));}
+   var corpusLien=motsLien(enonce+' '+correction), candidats=s.f.map(function(lecon,index){
+    var titre=Array.isArray(lecon)?String(lecon[0]||''):'';var motsTitre=motsLien(titre);
+    var communs=motsTitre.filter(function(w){return corpusLien.indexOf(w)>=0});
+    return {index:index,titre:titre,score:communs.length,mots:communs};
+   }).sort(function(a,b){return b.score-a.score});
+   var meilleur=candidats[0],suivant=candidats[1];
+   if(meilleur&&((meilleur.score>=2&&(!suivant||meilleur.score-suivant.score>=1))||(meilleur.score===1&&meilleur.mots[0]&&meilleur.mots[0].length>=9&&(!suivant||suivant.score===0)))){
+    q._lessonIndex=meilleur.index;q._lessonTitle=meilleur.titre;q._lessonLinkSource='exercice-correspondance-lexicale-v6246';
+   }
+  }
   s.q.push(q);deja[cle]=true;ajouts++;
  });
  s._quizExercicesIntegres=true;
+ return ajouts;
+}
+/* v62.47 — seconde question de réinvestissement issue du défi réellement intégré à chaque leçon.
+   La consigne et sa correction sont extraites du bloc Mini-Prof de la leçon elle-même :
+   aucune question générique ni réponse inventée n'est ajoutée. */
+function enrichirQuestionsDepuisDefisDeLeconMiniProf(s){
+ if(!s||!Array.isArray(s.f)||!Array.isArray(s.q))return 0;
+ var classe=String(profilEleve&&profilEleve.classe||'');
+ // Les classes du primaire conservent leurs quiz sans saisie libre.
+ if(['CP','CE1','CE2','CM1'].indexOf(classe)>=0)return 0;
+ function normaliser(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
+ function texteNoeud(node){return String(node&&(node.textContent||node.innerText)||'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();}
+ function extraireDefis(html){
+  var result=[];
+  // DOMParser récupère correctement les éléments imbriqués (contrairement à une regex sur </div>).
+  if(typeof DOMParser!=='undefined'){
+   try{
+    var doc=(new DOMParser()).parseFromString(String(html||''),'text/html');
+    Array.prototype.forEach.call(doc.querySelectorAll('.teacher-challenge'),function(bloc){
+     var p=bloc.querySelector('p:not(.teacher-step)')||bloc.querySelector('p');
+     var corr=bloc.querySelector('.piste-correction-cachee');
+     result.push({enonce:texteNoeud(p),correction:texteNoeud(corr)});
+    });
+    return result;
+   }catch(e){}
+  }
+  // Repli prudent : ne conserve que les structures simples clairement reconnues.
+  var blocs=String(html||'').match(/<div[^>]*class=["'][^"']*teacher-challenge[^"']*["'][^>]*>[\s\S]*?<\/div>/gi)||[];
+  blocs.forEach(function(bloc){
+   var p=bloc.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i),c=bloc.match(/<div[^>]*class=["'][^"']*piste-correction-cachee[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+   function decode(v){return String(v||'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();}
+   result.push({enonce:decode(p&&p[1]),correction:decode(c&&c[1])});
+  });
+  return result;
+ }
+ var deja=Object.create(null),questionsDeja=Object.create(null),ajouts=0;
+ s.q.forEach(function(q){
+  if(!q||!Array.isArray(q))return;
+  var cleExistante=normaliser(q[0]);if(cleExistante)questionsDeja[cleExistante]=1;
+  if(Number.isInteger(q._lessonIndex)&&q._lessonIndex>=0&&q._type==='ouverte')deja[q._lessonIndex]=(deja[q._lessonIndex]||0)+1;
+ });
+ s.f.forEach(function(lecon,index){
+  if(!Array.isArray(lecon)||!lecon[2])return;
+  var defis=extraireDefis(lecon[2]);
+  // Plusieurs défis distincts peuvent être proposés pour une même leçon,
+  // mais on plafonne à trois questions ouvertes pour préserver l'équilibre du quiz.
+  for(var d=0;d<defis.length;d++){
+   if((deja[index]||0)>=3)break;
+   var enonce=defis[d].enonce,correction=defis[d].correction;
+   if(enonce.length<35||correction.length<70)continue;
+   if(/correction en attente|à construire à partir des notions exactes|ne pas afficher de corrigé inventé/i.test(correction))continue;
+   if(!/[?…:]|^(explique|justifie|compare|calcule|montre|détermine|propose|analyse|identifie|construis|rédige|résous)\b/i.test(enonce))continue;
+   var cle=normaliser(enonce);
+   if(!cle||questionsDeja[cle])continue;
+   var q=[enonce,[correction],0,'Évalue ta réponse en vérifiant les notions mobilisées, la démarche et la justification. Une réponse différente peut être correcte si elle respecte les éléments essentiels de la correction.'];
+   q._type='ouverte';q._niveauQuiz='reinvestir';q._lessonIndex=index;q._lessonTitle=String(lecon[0]||'');q._lessonLinkSource='defi-integre-a-la-lecon-v6250';q._source='defi-lecon-local-v6250';
+   s.q.push(q);questionsDeja[cle]=1;deja[index]=(deja[index]||0)+1;ajouts++;
+  }
+ });
  return ajouts;
 }
 function sauvegarderQuizEnCours(){
@@ -4407,7 +4529,7 @@ function reprendreQuizEnCours(){
 function quiz(i){
  si=i;qi=0;sc=0;erreursQuiz=[];questionsPasseesQuiz=0;
  var s=S[i];
- if(s)enrichirBanqueQuizDepuisExercices(s);
+ if(s){enrichirBanqueQuizDepuisExercices(s);enrichirQuestionsDepuisDefisDeLeconMiniProf(s);}
  // Ne jamais filtrer directement s.q : les indices de questions servent
  // à reprendre les quiz sauvegardés et à suivre les questions déjà vues.
  // Le filtrage par niveau est appliqué uniquement à la liste locale ci-dessous.
@@ -4448,6 +4570,33 @@ var TM;
 function stopT(){clearInterval(TM)}
 function startT(q){var t=20;stopT();var el=document.getElementById("tm"),bar=document.getElementById("tb");TM=setInterval(function(){t--;if(el)el.textContent=t+" s";if(bar)bar.style.width=(t*5)+"%";if(t<=0){stopT();if(el)el.textContent="Temps écoulé";var root=document.querySelector('[data-revision-quiz="question"]');if(root&&typeof pick==='function')pick(null,q);}},1000)}
 /* v59.82 — Unités avec ou sans espace, en abrégé ou en toutes lettres ; validation par grandeur physique. */
+/* v62.41 — correction locale prudente des réponses libres.
+   Une réponse n'est validée localement que si elle correspond exactement,
+   après normalisation typographique, à l'une des réponses de référence.
+   Toute reformulation ou réponse incertaine reste confiée au correcteur IA. */
+function normaliserReponseQuizLocaleMiniProf(texte){
+ return String(texte==null?'':texte)
+  .replace(/<br\s*\/?\s*>/gi,' ')
+  .replace(/<[^>]*>/g,' ')
+  .toLocaleLowerCase('fr-FR')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/[’‘`]/g,"'")
+  .replace(/[^a-z0-9€%°.,+\-/ ]/g,' ')
+  .replace(/\s+/g,' ').replace(/\s*([.,+\-/])\s*/g,'$1').trim();
+}
+function evaluerReponseQuizLocaleMiniProf(question,reponse){
+ if(!question||!Array.isArray(question[1])||!question[1].length)return null;
+ var saisie=normaliserReponseQuizLocaleMiniProf(reponse);
+ if(!saisie)return null;
+ var attendues=question[1].map(normaliserReponseQuizLocaleMiniProf).filter(Boolean);
+ if(attendues.indexOf(saisie)>=0){
+  return {correct:true,feedback:'Ta réponse correspond exactement à une réponse de référence.'};
+ }
+ // Ne jamais déclarer fausse une reformulation : l'IA garde la main si la
+ // correspondance locale n'est pas certaine.
+ return null;
+}
+
 function normaliserUniteMiniProf(texte){
  return String(texte||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/²/g,'2').replace(/³/g,'3').replace(/\s*\/\s*/g,'/').replace(/\s+/g,' ').trim().replace(/,/g,'.');
 }
@@ -4508,6 +4657,39 @@ function passerQuestionMiniProf(){
  sauvegarderQuizEnCours();
  ask();
 }
+/* v62.44 — isolation du cache de correction par identifiant technique du profil enfant. */
+function cleCacheCorrectionQuizMiniProf(question,reponse,matiere,niveau){
+ var profil=typeof profilEleve!=='undefined'&&profilEleve?profilEleve:{};
+ var normaliser=function(v){return String(v==null?'':v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/<[^>]*>/g,' ').replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim()};
+ // En mode comptes familiaux, l'identifiant technique du profil enfant
+ // est la référence d'isolation : deux enfants peuvent avoir le même prénom
+ // et la même classe. En mode local sans compte, on conserve le repli nom/classe.
+ var identifiantProfil=(typeof activeChildId!=='undefined'&&activeChildId)?String(activeChildId):String(profil.id||'');
+ var donnees=[identifiantProfil,String(profil.nom||'').trim().toLowerCase(),String(profil.classe||niveau||''),String(niveau||''),String(matiere||''),normaliser(question),normaliser(question&&question[1]&&question[1][0]),normaliser(reponse)];
+ var texte=JSON.stringify(donnees),hash=2166136261;
+ for(var i=0;i<texte.length;i++){hash^=texte.charCodeAt(i);hash=Math.imul(hash,16777619)}
+ return 'v1-'+(hash>>>0).toString(36);
+}
+function lireCacheCorrectionQuizMiniProf(cle){
+ try{
+  var cache=JSON.parse(localStorage.getItem('mmp_quiz_eval_cache_v1')||'{}');
+  var entree=cache&&cache[cle];
+  if(!entree||typeof entree.correct!=='boolean'||typeof entree.feedback!=='string'||!entree.feedback.trim())return null;
+  if(!Number.isFinite(entree.date)||Date.now()-entree.date>30*24*60*60*1000){delete cache[cle];localStorage.setItem('mmp_quiz_eval_cache_v1',JSON.stringify(cache));return null;}
+  return {correct:entree.correct,feedback:entree.feedback};
+ }catch(e){return null;}
+}
+function enregistrerCacheCorrectionQuizMiniProf(cle,evaluation){
+ if(!cle||!evaluation||typeof evaluation.correct!=='boolean'||typeof evaluation.feedback!=='string'||!evaluation.feedback.trim())return;
+ try{
+  var cache=JSON.parse(localStorage.getItem('mmp_quiz_eval_cache_v1')||'{}');
+  if(!cache||typeof cache!=='object'||Array.isArray(cache))cache={};
+  cache[cle]={correct:evaluation.correct,feedback:evaluation.feedback,date:Date.now()};
+  var cles=Object.keys(cache).sort(function(a,b){return (cache[b].date||0)-(cache[a].date||0)});
+  cles.slice(120).forEach(function(k){delete cache[k]});
+  localStorage.setItem('mmp_quiz_eval_cache_v1',JSON.stringify(cache));
+ }catch(e){}
+}
 function ask(){
  var s=S[si],item=Q[qi],q=item.data,ouverte=q._type==='ouverte';
  var h='<div '+sty(s)+' data-revision-stage="2" data-revision-quiz="question"><button class="back" onclick="home()">‹ Matières</button><h2>'+s.n+'</h2>'+tabs(si,2)+'<div class="prog"><i style="width:'+(qi/Q.length*100)+'%"></i></div><p class="sub">Question '+(qi+1)+' sur '+Q.length+(ouverte?'<b style="float:right">Réponse libre</b>':'<b id="tm" style="float:right">20 s</b>')+'</p>';
@@ -4551,8 +4733,28 @@ function ask(){
     zoneCorrection.innerHTML+='<p class="sub" role="alert" style="color:var(--ko);font-weight:700">⚠️ Une unité de mesure attendue manque dans ta réponse. Le nombre seul ne suffit pas : ajoute une unité adaptée, puis valide à nouveau.</p>';
     champ.focus();return;
    }
+   q._reponseEleve=saisie;
+   var evaluationLocale=evaluerReponseQuizLocaleMiniProf(q,saisie);
+   if(evaluationLocale){
+    zoneCorrection.innerHTML='<div class="exp"><b>Ta réponse</b><p>'+echapperHTMLMini(saisie)+'</p></div><div class="exp"><b>Correction locale de Mini-Prof</b><p>'+echapperHTMLMini(evaluationLocale.feedback)+'</p></div><div class="exp"><b>Réponse de référence</b><p>'+echapperHTMLMini(q[1][0])+'</p></div>';
+    bouton.style.display='none';
+    zoneOptions.innerHTML='<button class="opt" data-r="1" id="resultatCorrectionLocale">Réponse reconnue comme juste</button>';
+    var resultatLocal=document.getElementById('resultatCorrectionLocale');
+    pick(resultatLocal,q);
+    return;
+   }
    var niveau=profilEleve&&profilEleve.classe?profilEleve.classe:'niveau non précisé';
    var matiere=S[si]&&S[si].n?S[si].n:'matière non précisée';
+   var cleCacheEvaluation=cleCacheCorrectionQuizMiniProf(q,saisie,matiere,niveau);
+   var evaluationEnCache=lireCacheCorrectionQuizMiniProf(cleCacheEvaluation);
+   if(evaluationEnCache){
+    zoneCorrection.innerHTML='<div class="exp"><b>Ta réponse</b><p>'+echapperHTMLMini(saisie)+'</p></div><div class="exp"><b>Correction de Mini-Prof</b><p>'+echapperHTMLMini(evaluationEnCache.feedback)+'</p></div><div class="exp"><b>Réponse de référence</b><p>'+echapperHTMLMini(q[1][0])+'</p></div><p class="sub">Correction déjà vérifiée et enregistrée sur cet appareil.</p>';
+    bouton.style.display='none';
+    zoneOptions.innerHTML='<button class="opt" data-r="'+(evaluationEnCache.correct?'1':'0')+'" id="resultatCorrectionCache">'+(evaluationEnCache.correct?'Réponse reconnue comme juste':'Réponse à améliorer')+'</button>';
+    var resultatCache=document.getElementById('resultatCorrectionCache');
+    pick(resultatCache,q);
+    return;
+   }
    var prompt=[
     'Tu es Mini-Prof, correcteur scolaire bienveillant et rigoureux. Tu dois déterminer si la réponse de l’élève est juste sur le fond, pas si elle reproduit les mêmes mots que le corrigé.',
     'NIVEAU : '+niveau,
@@ -4574,6 +4776,7 @@ function ask(){
     if(!jsonMatch)throw new Error('La correction reçue est inexploitable.');
     var evaluation=JSON.parse(jsonMatch[0]);
     if(typeof evaluation.correct!=='boolean'||typeof evaluation.feedback!=='string'||!evaluation.feedback.trim())throw new Error('La décision de correction est incomplète.');
+    enregistrerCacheCorrectionQuizMiniProf(cleCacheEvaluation,evaluation);
     zoneCorrection.innerHTML='<div class="exp"><b>Ta réponse</b><p>'+echapperHTMLMini(saisie)+'</p></div><div class="exp"><b>Correction de Mini-Prof</b><p>'+echapperHTMLMini(evaluation.feedback)+'</p></div><div class="exp"><b>Réponse de référence</b><p>'+echapperHTMLMini(q[1][0])+'</p></div>';
     bouton.style.display='none';
     zoneOptions.innerHTML='<button class="opt" data-r="'+(evaluation.correct?'1':'0')+'" id="resultatCorrectionIA">'+(evaluation.correct?'Réponse reconnue comme juste':'Réponse à améliorer')+'</button>';
@@ -12268,6 +12471,96 @@ window.__mmpExerciseAuditV6231=r;
 </script>
 
 <!-- MMP v62.36 : cohérence matière/leçon dans les appels IA, tutorats et corrections, tous niveaux et parcours. -->
+<script>
+/* v62.58 — audit ciblé des banques collège (6e à 3e).
+   Lecture seule : détaille les liens, QCM et couvertures à corriger sans réaffectation automatique. */
+(function(){
+ 'use strict';
+ function run(){
+  var all=window.__mmpQuizCoverageAuditAllResult;
+  if(!all||!Array.isArray(all.catalogues))return {version:'62.58',disponible:false,raison:'Audit transversal non initialisé.'};
+  var rows=all.catalogues.filter(function(g){return /coll[eè]ge/i.test(String(g.parcours||''))||/^(6e|5e|4e|3e)$/i.test(String(g.classe||''));});
+  var totals={groupes:rows.length,lecons:0,questions:0,leconsSansQuestion:0,liensInvalides:0,optionsInvalides:0,indexReponseInvalides:0,doublons:0};
+  rows.forEach(function(g){totals.lecons+=g.lecons||0;totals.questions+=(g.questions&&g.questions.total)||0;totals.leconsSansQuestion+=(g.leconsSansQuestion||[]).length;var q=g.qualite||{};totals.liensInvalides+=(q.liensInvalides||[]).length;totals.optionsInvalides+=(q.qcmOptionsInvalides||[]).length;totals.indexReponseInvalides+=(q.qcmIndexCorrectInvalide||[]).length;totals.doublons+=(q.doublons||[]).length;});
+  return {version:'62.58',mode:'audit collège en lecture seule',totaux:totals,banques:rows,note:'Aucune question ni aucun rattachement n’est modifié. Les liens ne doivent être réparés qu’après vérification de l’énoncé et de la leçon cible.'};
+ }
+ window.__mmpCollegeQuizAudit6258=run;
+ window.__mmpCollegeQuizAudit6258Result=run();
+ try{console.info('Mon Mini-Prof — audit collège v62.58',window.__mmpCollegeQuizAudit6258Result.totaux||window.__mmpCollegeQuizAudit6258Result);}catch(e){}
+})();
+</script>
+
+<script>
+/* v62.59 — initialisation fiable de l’audit collège après chargement des catalogues.
+   Le diagnostic v62.58 était exécuté avant l’audit transversal v62.55 : il pouvait
+   donc afficher « non initialisé ». Ce correctif réordonne le calcul sans modifier
+   les banques de cours ou de quiz. */
+(function(){
+ 'use strict';
+ function refresh(){
+  try{
+   if(typeof window.__mmpQuizCoverageAuditAll==='function'){
+    window.__mmpQuizCoverageAuditAllResult=window.__mmpQuizCoverageAuditAll();
+   }
+   if(typeof window.__mmpCollegeQuizAudit6258==='function'){
+    window.__mmpCollegeQuizAudit6258Result=window.__mmpCollegeQuizAudit6258();
+   }
+  }catch(e){window.__mmpCollegeQuizAudit6259Error=String(e&&e.message||e);}
+ }
+ refresh();
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});
+ window.addEventListener('load',refresh,{once:true});
+ window.__mmpCollegeQuizAudit6259=refresh;
+})();
+</script>
+
+<script id="mmp-v6261-lycee">
+/* v62.60 — Philosophie (terminale techno), Droit/Économie (1re STMG), Physique-chimie (1re bac pro) */
+(function(){
+ var T=window.classesTech,P=window.classesPro;if(!T||!P)return;
+
+ var PLUS={"La liberté": ["Les notions et la thèse", "Paragraphe rédigé", "À chaque notification, Inès prend son téléphone sans y penser. Personne ne l’y oblige. Est-elle libre ?", "Ne pas être empêché ne suffit pas : on peut agir sans contrainte extérieure et rester gouverné par une habitude.", "Liberté d’agir : absence d’empêchement. Libre arbitre : pouvoir de choisir. Autonomie : se donner sa propre loi.", "« Être libre, c’est faire ce que je veux » : encore faut-il savoir d’où vient ce vouloir.", "Spinoza : nous nous croyons libres car nous ignorons ce qui nous détermine. Kant fonde la morale sur l’autonomie.", "Inès n’est pas empêchée de laisser son téléphone. Pourtant, si elle le saisit par réflexe, elle ne décide pas vraiment. Sa liberté suppose qu’elle puisse examiner ce geste et s’en donner la règle.", "Couper soi-même les notifications pendant ses révisions est un acte d’autonomie.", ["Définir les mots du sujet.", "Formuler le problème.", "Soutenir une thèse, l’objecter, répondre."], "Confondre liberté et absence de toute règle.", "Un sportif qui suit un entraînement strict qu’il a choisi est-il moins libre ?", "Non nécessairement : la règle qu’il a choisie sert son projet ; c’est une forme d’autonomie. Il le serait moins si elle lui était imposée ou s’il ne pouvait plus la remettre en cause.", "Peut-on consentir librement à sa propre servitude ?", "Piste : un choix peut être volontaire mais, s’il détruit la possibilité de choisir ensuite, la liberté se contredit (Rousseau, Du contrat social)."], "La vérité": ["Les notions et les critères", "Paragraphe rédigé", "Une vidéo très partagée affirme qu’un aliment guérit toutes les maladies. Beaucoup y croient. Est-ce vrai ?", "Le succès d’une affirmation ne dit rien de son accord avec les faits : il faut une justification.", "Opinion : avis. Croyance : adhésion. Savoir : affirmation vraie et justifiée. La vérité qualifie un jugement.", "Une affirmation peut être vraie par hasard sans que celui qui la dit la sache.", "Platon distingue opinion droite et savoir. Popper : une théorie scientifique doit pouvoir être réfutée.", "Le nombre de partages mesure la diffusion de la vidéo. Pour juger l’affirmation, il faut des essais comparatifs et des sources indépendantes. Sans eux, elle reste une opinion non justifiée.", "Vérifier une date dans deux sources indépendantes avant de l’affirmer.", ["Isoler l’affirmation.", "Chercher sa justification.", "Chercher ce qui pourrait la réfuter."], "Croire qu’une conviction forte est une preuve.", "« Ma montre arrêtée indique midi, et il est midi. » Est-ce que je le sais ?", "L’affirmation est vraie mais la justification repose sur une montre arrêtée : c’est une coïncidence, pas un savoir.", "Une théorie révisable peut-elle être vraie ?", "Piste : être révisable signifie rester ouverte à l’épreuve, non être fausse. Distinguer vérité visée et certitude définitive."], "Le contrat : formation et validité": ["Le vocabulaire et la règle de droit", "Cas pratique rédigé", "Léa achète un ordinateur annoncé neuf. Elle découvre qu’il avait été réparé et que le vendeur le savait.", "Un contrat n’est valable que si le consentement est donné en connaissance de cause.", "Art. 1128 du Code civil : consentement, capacité, contenu licite et certain. Vices : erreur, dol, violence.", "Regretter un achat ne suffit pas à annuler le contrat.", "Un contrat naît de la rencontre d’une offre et d’une acceptation ; l’écrit n’est pas toujours exigé.", "Faits : un vendeur dissimule des réparations. Question : le consentement est-il vicié ? Règle : le dol. Application : la dissimulation est intentionnelle et déterminante. Solution : Léa, si elle le prouve, peut demander la nullité et des dommages-intérêts.", "Trafiquer le compteur d’une voiture pour la vendre est une manœuvre dolosive.", ["Qualifier les faits.", "Poser la question de droit.", "Énoncer la règle, l’appliquer, conclure."], "Raconter les faits sans les qualifier juridiquement.", "Marc signe parce qu’on menace sa famille. Quel vice ? Quelle sanction ?", "La violence vicie son consentement : il peut demander la nullité du contrat.", "Et si le vendeur ignorait lui aussi la réparation ?", "Pas de dol, faute d’intention. L’erreur sur une qualité essentielle peut être invoquée."], "Le marché et la formation du prix": ["Le vocabulaire et le modèle", "Calcul rédigé", "Avant un concert, il y a 500 places et 2 000 personnes en veulent au prix affiché. Que se passe-t-il à la revente ?", "Quand la demande dépasse l’offre, le prix tend à monter.", "Offre : quantités proposées. Demande : quantités souhaitées. Équilibre : Qo = Qd.", "Une hausse du prix déplace le long de la courbe ; elle ne déplace pas la courbe de demande.", "Limites : pouvoir de marché, information asymétrique, externalités.", "Qo = 20p et Qd = 300 − 10p. 20p = 300 − 10p, donc p = 10 € et Q = 200.", "À 8 €, Qo = 160 et Qd = 220 : pénurie de 60 unités.", ["Écrire Qo = Qd.", "Résoudre.", "Vérifier et interpréter."], "Donner un prix sans la quantité ni l’interprétation.", "Avec Qo = 20p et Qd = 360 − 10p, trouve l’équilibre.", "p = 12 € et Q = 240.", "Quel effet a un prix plafond de 8 € sur ce nouveau marché ?", "Qo = 160, Qd = 280 : pénurie de 120 unités."], "Puissance et énergie électriques": ["Les grandeurs et les formules", "Calcul rédigé", "Sur une bouilloire on lit 2 000 W, sur un chargeur 20 W. Lequel consomme le plus en une heure ?", "La puissance indique la vitesse à laquelle l’appareil transfère l’énergie.", "En continu ou pour une résistance : P = U × I. Toujours, à puissance constante : E = P × t.", "kW est une puissance, kWh une énergie.", "1 kWh = 3 600 000 J. Pour un moteur en alternatif, intervient le facteur de puissance.", "Radiateur de 2 kW pendant 3 h : E = 2 × 3 = 6 kWh.", "Résistance sous 230 V traversée par 2 A : P = 460 W.", ["Relever les données.", "Convertir les unités.", "Calculer et vérifier."], "Multiplier des watts par des minutes en croyant obtenir des Wh.", "Bouilloire : 230 V, 8,0 A, 3 min. Calcule P et E.", "P = 1 840 W ; E = 1 840 × 180 = 331 200 J ≈ 0,092 kWh.", "Quel coût à 0,20 € le kWh (tarif supposé) pour 100 utilisations ?", "100 × 0,092 = 9,2 kWh, soit environ 1,84 €."], "Sécurité électrique": ["Le vocabulaire et la règle", "Analyse rédigée", "À l’atelier, une multiprise surchargée chauffe et sent le plastique brûlé.", "Trop d’appareils font passer trop de courant : les conducteurs s’échauffent.", "Disjoncteur divisionnaire : surintensités. Différentiel 30 mA : fuites vers la terre, protège les personnes.", "Un différentiel ne protège pas contre toutes les électrisations.", "Avant intervention : consignation et vérification d’absence de tension par une personne habilitée.", "Danger : échauffement. Exposition : salariés près de la prise. Risque : incendie. Mesures : signaler, couper sans danger, répartir les appareils, faire vérifier.", "Un câble à isolant abîmé est retiré du service et signalé.", ["Identifier le danger.", "Décrire l’exposition.", "Choisir la prévention."], "Remplacer un disjoncteur par un calibre plus fort pour qu’il ne saute plus.", "Un appareil métallique a un défaut d’isolement. Quelle protection intervient ?", "La mise à la terre associée au différentiel, qui coupe le circuit.", "Trois appareils de 1 500 W sous 230 V sur une prise 16 A : acceptable ?", "I = 4 500 / 230 ≈ 19,6 A (appareils résistifs) : supérieur à 16 A, non."]};
+ function H(t,v){return '<p><b>'+t+'</b></p><p>'+v+'</p>'}
+ function corr(v){return '<details><summary>Voir la correction</summary><p>'+v+'</p></details>'}
+ function fiche(t){var p=PLUS[t];return '<h4>🔎 Comprendre</h4>'+H('1. Partons d’une situation',p[2])+H('2. L’idée à comprendre',p[3])+H('3. '+p[0],p[4])+H('4. Le piège à éviter',p[5])+H('📘 À savoir aussi',p[6])+H('🖊️ '+p[1],p[7])+H('✏️ Exemple',p[8])+H('🪜 Méthode',p[9].join('<br>'))+H('⚠️ Erreur fréquente',p[10])+H('📝 À toi',p[11])+corr(p[12])+H('🚀 Pour aller plus loin',p[13])+corr(p[14])}
+ function cours(id,nom,couleur,data){
+  var f=[],x=[],q=[];
+  data.forEach(function(d,k){
+   f.push([d[0],[d[1],PLUS[d[0]][3]],fiche(d[0])]);x.push([PLUS[d[0]][11],PLUS[d[0]][12]]);
+   var o=[d[9],d[10],d[11]],pos=(k+1)%3;o.splice(pos,0,o.shift());
+   var c=[d[8],o,pos,d[6]];c._type='qcm';c._lessonIndex=k;q.push(c);
+  });
+  return {id:id,n:nom,c:couleur,x:x,f:f,q:q};
+ }
+ var philo=[
+ ['La liberté','Distinguer liberté d’agir, libre arbitre et autonomie.','Être libre peut signifier ne pas être empêché (liberté d’agir), pouvoir choisir (libre arbitre) ou obéir à une loi que l’on se donne (autonomie). Pour Rousseau, suivre la seule impulsion est un esclavage ; Kant fait de l’autonomie de la volonté le principe de la morale. Spinoza objecte que nous nous croyons libres parce que nous ignorons les causes qui nous déterminent.','Celui qui consulte son téléphone par réflexe n’en est pas empêché, mais agit-il de façon autonome ?','Définir les termes, formuler une tension, défendre une thèse, la soumettre à une objection, répondre.','La loi limite-t-elle nécessairement la liberté ? Rédige une thèse et une objection.','Thèse possible : la loi protège chacun de l’arbitraire d’autrui et, votée par les citoyens, elle exprime leur autonomie. Objection : une loi injuste ou imposée contraint sans libérer. Il faut donc examiner qui fait la loi et pour qui.','Liberté n’est pas absence de toute règle.','Qu’est-ce que l’autonomie ?','Se donner à soi-même la loi que l’on suit','Faire tout ce dont on a envie','N’être soumis à aucune cause'],
+ ['La vérité','Distinguer opinion, croyance, savoir et vérité.','La vérité qualifie un jugement, non une chose : il est vrai s’il s’accorde avec ce dont il parle, ce qui suppose des critères (preuve, cohérence, observation). Une opinion peut être vraie sans être un savoir si on ne sait pas la justifier (Platon, Ménon). En sciences, une théorie reste révisable ; pour Popper, elle doit pouvoir être réfutée par l’expérience.','« Il pleuvra demain » dit au hasard peut se vérifier, sans que son auteur ait su quoi que ce soit.','Repérer l’affirmation, demander quelle justification la soutient, chercher ce qui pourrait la réfuter.','Une information très partagée est-elle pour autant vraie ? Argumente.','Non : le nombre de partages mesure la diffusion, pas l’accord avec les faits. Il faut identifier la source, recouper et chercher des preuves indépendantes.','Être convaincu ne suffit pas à savoir.','Qu’est-ce qui distingue le savoir d’une opinion vraie ?','Une justification rationnelle','Un plus grand nombre de partisans','Une conviction plus forte']];
+ var droit=[
+ ['Le contrat : formation et validité','Vérifier si un contrat est valablement formé.','Le contrat est un accord de volontés destiné à créer, modifier, transmettre ou éteindre des obligations (art. 1101 du Code civil). Il se forme par la rencontre d’une offre et d’une acceptation. Trois conditions de validité (art. 1128) : consentement, capacité, contenu licite et certain. L’erreur, le dol et la violence vicient le consentement et peuvent entraîner la nullité.','Un vendeur cache volontairement qu’une voiture a été gravement accidentée : ce silence intentionnel peut constituer un dol.','Faits qualifiés juridiquement → question de droit → règle → application → solution.','Léa achète un ordinateur présenté comme neuf ; le vendeur sait qu’il a été réparé. Que peut-elle invoquer ?','Le dol : dissimulation intentionnelle d’une information déterminante. Léa, qui doit le prouver, peut demander la nullité et des dommages-intérêts.','Consentement, capacité, contenu licite et certain.','Quel fait caractérise un dol ?','Une tromperie intentionnelle qui détermine le consentement','Un regret après un achat','Un prix jugé élevé sans tromperie']];
+ var eco=[
+ ['Le marché et la formation du prix','Expliquer l’effet de l’offre et de la demande sur le prix.','La demande diminue en général quand le prix monte ; l’offre augmente. Le prix d’équilibre égalise les quantités offertes et demandées. Ce modèle de concurrence a des limites : pouvoir de marché, information asymétrique, externalités comme la pollution.','Offre Qo = 20p, demande Qd = 300 − 10p. Équilibre : 20p = 300 − 10p, donc p = 10 € et Q = 200.','Écrire Qo = Qd, résoudre, vérifier dans les deux fonctions, interpréter.','Avec la même offre, la demande devient Qd = 360 − 10p. Calcule le nouvel équilibre.','20p = 360 − 10p, donc p = 12 € et Q = 240. La hausse de la demande élève le prix et la quantité échangée.','À offre inchangée, une demande plus forte fait monter le prix d’équilibre.','Si le prix est supérieur au prix d’équilibre, on observe en concurrence :','un excédent d’offre','une pénurie','une demande plus forte que l’offre']];
+ var pc=[
+ ['Puissance et énergie électriques','Calculer une puissance, une énergie et un coût.','En courant continu, ou pour un appareil purement résistif en alternatif (valeurs efficaces), P = U × I (W = V × A). L’énergie vaut E = P × t : en joules avec t en secondes, en kWh avec P en kW et t en heures. 1 kWh = 3 600 000 J. Pour un moteur en alternatif, il faut ajouter le facteur de puissance.','Un radiateur de 2 000 W fonctionne 3 h : E = 2 × 3 = 6 kWh.','Relever les données, convertir les unités, appliquer la formule, vérifier l’ordre de grandeur.','Une bouilloire sous 230 V est traversée par 8,0 A pendant 3 min. Calcule P et E.','P = 230 × 8,0 = 1 840 W. E = 1 840 × 180 = 331 200 J, soit 0,092 kWh.','La puissance est un débit d’énergie.','Énergie consommée par 500 W pendant 4 h ?','2 kWh','2 000 kWh','125 Wh'],
+ ['Sécurité électrique','Associer chaque protection au risque qu’elle couvre.','Le courant qui traverse le corps peut provoquer une électrisation, parfois mortelle (électrocution). Le disjoncteur divisionnaire protège les conducteurs contre surintensités et courts-circuits. Le dispositif différentiel 30 mA coupe lors d’une fuite vers la terre et protège les personnes. Aucune protection ne remplace la consignation et la vérification d’absence de tension par une personne habilitée.','Appareil à carcasse métallique avec défaut d’isolement : la terre évacue le courant et le différentiel coupe.','Identifier le danger, la situation d’exposition, puis la mesure de prévention.','Une prise alimente trop d’appareils et les câbles chauffent. Quel risque et quelle protection ?','Surintensité, risque d’incendie. Le disjoncteur divisionnaire correctement calibré coupe ; il faut aussi répartir les appareils.','Différentiel : personnes. Disjoncteur divisionnaire : câbles.','Quel dispositif détecte une fuite de courant vers la terre ?','Le dispositif différentiel','Le disjoncteur divisionnaire seul','L’interrupteur simple']];
+ function add(map,re,id,nom,col,data){Object.keys(map).forEach(function(k){var a=map[k];if(re.test(k)&&!a.some(function(s){return s.id===id}))a.push(cours(id,nom,col,data))})}
+ add(T,/· Terminale ·/,'v6260_philo','Philosophie — Terminale','#7c3aed',philo);
+ add(T,/· Première · STMG$/,'v6260_droit','Droit — Première STMG','#b45309',droit);
+ add(T,/· Première · STMG$/,'v6260_eco','Économie — Première STMG','#0369a1',eco);
+ add(P,/Bac pro · Première · .*(numérique|maintenance|construction|mobilité|CIEL|MELEC)/,'v6260_pc','Physique-chimie — Première bac pro','#0f766e',pc);
+})();
+</script>
+<script id="mmp-v6262-cap1">
+(function(){var D={"fr": ["Samir lit : « Nora ouvrait sa boutique comme chaque matin. Soudain, la vitre vola en éclats. Elle appela de l’aide. Le soir, tout était réparé. »|Un événement rompt l’équilibre du début et déclenche des actions.|Situation initiale, élément perturbateur, péripéties, dénouement.|L’ordre du récit n’est pas toujours celui des faits (retour en arrière).|Le narrateur n’est pas forcément l’auteur.|Initiale : Nora ouvre comme d’habitude. Perturbateur : « Soudain », la vitre éclate. Action : elle appelle. Dénouement : réparation.|« Un jour » ou « soudain » signalent souvent la rupture.|Repérer l’habitude ; la rupture ; les réactions ; l’issue.|Prendre la première action pour l’élément perturbateur.|Ajoute une péripétie avant le dénouement.|Exemple : le vitrier annonce qu’il n’a plus la bonne vitre.|Raconte la scène en commençant par la fin.|« Ce soir-là, la vitre était neuve. Le matin pourtant, elle avait volé en éclats. »", "Un élève écrit : « Les nouvelle vendeuse arrive. »|Les mots liés entre eux s’accordent.|Le verbe s’accorde avec son sujet ; l’adjectif avec le nom en genre et en nombre.|Le mot placé juste avant le verbe n’est pas toujours le sujet.|« Qui est-ce qui… ? » aide à trouver le sujet.|Le groupe est féminin pluriel : « Les nouvelles vendeuses arrivent. »|« La liste des clients est prête » : le sujet a pour noyau « liste ».|Trouver le verbe ; le sujet ; le noyau ; accorder.|Accorder « est » avec « clients » dans l’exemple.|Corrige : « Les porte automatique s’ouvre. »|« Les portes automatiques s’ouvrent. »|Accorde : « Le responsable des ventes (arriver) tôt. »|« arrive » : le noyau du sujet est « responsable ».", "Un ami doit retrouver ton sac parmi vingt autres. « Il est beau » suffit-il ?|Décrire, c’est faire voir grâce à des détails précis et ordonnés.|Organiser : ensemble puis détails ; employer adjectifs et indications de lieu.|Accumuler les adjectifs sans ordre.|La vue n’est pas le seul sens utile : toucher, ouïe, odorat.|« C’est un petit sac noir à dos. Sur le devant, une poche à fermeture rouge. À gauche, une bretelle est recousue. »|« une table ronde en bois clair » est plus précis que « une jolie table ».|Choisir un ordre ; noter les détails ; relier avec des repères de lieu.|Donner un avis au lieu d’une caractéristique observable.|Décris un comptoir d’accueil en trois phrases.|Exemple : « Le comptoir est long et blanc. À droite se trouve un écran. Devant, des brochures sont rangées en pile. »|Ajoute un détail sonore à ta description.|Exemple : « La sonnette tinte à chaque arrivée. »"], "pse": ["Dans un couloir, de l’eau est répandue. Lina marche vers la flaque et pourrait glisser.|Le risque apparaît quand une personne est exposée à un danger.|Danger : source possible de dommage. Situation dangereuse : exposition. Dommage : atteinte à la santé.|La chute n’est pas le danger : c’est l’événement qui cause le dommage.|Supprimer le danger passe avant l’équipement de protection.|Danger : sol mouillé. Situation : Lina y marche. Événement : glissade. Dommage : entorse possible.|Câble au sol : danger ; salarié qui passe : exposition.|Repérer la source ; la personne exposée ; l’événement ; le dommage.|Confondre danger et dommage.|Analyse : un carton bloque un escalier que Paul descend.|Danger : carton. Exposition : Paul descend. Événement : trébuchement. Dommage : fracture possible.|Propose une prévention.|Retirer le carton et garder l’escalier libre.", "Yanis se couche à 1 h, saute le petit-déjeuner et se sent somnolent en cours.|Sommeil, alimentation, eau et activité physique répondent à des besoins du corps.|Besoins : énergie, matériaux, eau, repos ; des apports réguliers et variés.|Une boisson sucrée ne remplace ni l’eau ni le sommeil.|Les besoins varient selon l’âge et l’activité ; les adolescents ont besoin d’environ 8 à 10 h de sommeil.|Observation : coucher tardif et somnolence. Besoin concerné : sommeil. Action : avancer progressivement le coucher et limiter les écrans avant de dormir.|Boire de l’eau régulièrement quand il fait chaud.|Observer l’habitude ; nommer le besoin ; proposer une action réaliste.|Poser un diagnostic à partir d’un seul signe.|Quel besoin concerne la soif après le sport ?|L’hydratation : remplacer l’eau perdue par la sueur.|Et si la somnolence persiste malgré un bon sommeil ?|En parler à un professionnel de santé.", "Après avoir jeté des déchets, un apprenti veut préparer des sandwichs.|Des micro-organismes se transmettent par les mains, les objets ou les aliments.|Se laver les mains, nettoyer, séparer propre et sale, trier les déchets.|Des gants sales contaminent comme des mains sales.|Contamination croisée : passage d’un élément souillé à un élément propre.|Voie : poubelle → mains → pain. Action : se laver et sécher les mains avant de préparer.|Utiliser une planche propre après avoir coupé de la viande crue.|Repérer la source ; le trajet ; couper la transmission.|Croire que propre à l’œil signifie sans microbes.|Que faire après s’être mouché en cuisine ?|Jeter le mouchoir, se laver et sécher les mains.|Que faire d’un objet coupant souillé ?|Le placer dans le contenant prévu, jamais dans un sac ordinaire."], "hg": ["Au XIXe siècle, un artisan tisse chez lui. Sa fille travaille à l’usine, devant une machine.|La mécanisation concentre la production et change le travail.|Révolution industrielle : machines, énergie (vapeur, charbon), usines, urbanisation.|Le changement n’a pas été immédiat ni identique partout.|Elle débute en Grande-Bretagne à la fin du XVIIIe siècle ; en France, la loi de 1841 limite le travail des enfants.|À domicile, l’artisan organise son rythme. À l’usine, l’ouvrière suit la machine et des horaires fixés.|Une ville grandit autour de mines et d’usines.|Situer ; comparer avant et après ; expliquer la cause.|Dire que les artisans ont tous disparu aussitôt.|Cite deux changements pour l’ouvrière.|Travail hors du domicile ; horaires imposés.|Pourquoi les villes grandissent-elles ?|Les emplois attirent des habitants venus des campagnes : c’est l’exode rural.", "Une boulangerie sert son quartier, mais sa farine vient d’une autre région.|Un même lieu se comprend à plusieurs échelles.|Échelles locale, régionale, nationale, mondiale ; réseaux de transport.|Ne pas confondre l’échelle d’une carte et l’échelle d’analyse.|Une grande échelle cartographique montre un petit espace avec détails.|Local : clients du quartier. Régional ou national : fournisseur. La route relie les deux.|Un port relie une région à des marchés mondiaux.|Localiser ; repérer les flux ; changer d’échelle.|Décrire la carte sans lire sa légende.|À quelle échelle sont les clients du quartier ?|À l’échelle locale.|Quel effet aurait une route coupée ?|La livraison serait retardée : le lieu dépend du réseau.", "Des élèves veulent changer le règlement. Peuvent-ils le décider seuls en criant plus fort ?|Le citoyen a des droits et respecte des règles décidées par des institutions.|Devise : Liberté, Égalité, Fraternité. Le Parlement vote la loi ; le Gouvernement l’applique ; la justice tranche les litiges.|Un règlement intérieur n’est pas une loi.|La République est indivisible, laïque, démocratique et sociale.|Au lycée, les élèves proposent par leurs délégués et le Conseil pour la vie lycéenne ; l’instance compétente décide.|Voter à une élection est un droit politique, à partir de 18 ans en France.|Identifier la règle ; qui la décide ; droits et recours.|Confondre donner son avis et décider.|Qui vote la loi ?|Le Parlement : Assemblée nationale et Sénat.|Pourquoi des règles communes ?|Pour protéger les droits de chacun et organiser la vie collective."]};
+function H(t,v){return '<p><b>'+t+'</b></p><p>'+v+'</p>'}
+function C(v){return '<details><summary>Voir la correction</summary><p>'+v+'</p></details>'}
+var T=['1. Partons d’une situation','2. L’idée à comprendre','3. Le vocabulaire et la règle','4. Le piège à éviter','📘 À savoir aussi','🖊️ Exemple rédigé','✏️ Exemple','🪜 Méthode','⚠️ Erreur fréquente','📝 À toi','','🚀 Pour aller plus loin'];
+var P=window.classesPro||{};Object.keys(P).forEach(function(k){if(k.indexOf('· CAP 1re année ·')<0)return;P[k].forEach(function(s){var m=s.id.match(/^pro_CAP 1re année_(fr|pse|hg)$/);if(!m)return;
+D[m[1]].forEach(function(raw,i){var f=s.f[i];if(!f)return;var d=raw.split('|');if(m[1]==='hg'&&i===2)T[2]='3. Les institutions et la règle';
+f[2]='<h4>🔎 Comprendre</h4>'+T.map(function(t,j){return j===10?C(d[10]):H(t,d[j])}).join('')+C(d[12]);
+s.x[i]=[d[9],d[10]];
+s.q.forEach(function(q,n){if(q._lessonIndex!==i)return;var open=[d[9],[d[10]],0,'Compare ta réponse à la correction.'];open._type='ouverte';open._lessonIndex=i;s.q[n]=open});
+});T[2]='3. Le vocabulaire et la règle';});});})();
+</script>
 </body>
 <!-- v62.34 : les questions passées sont intégrées au bilan de remédiation, sans modifier la note ni les banques. -->
 <!-- v61.19 : restauration complète du logo et des choix de navigation ; ajustements sans suppression de menus. -->
@@ -13468,4 +13761,371 @@ html,body{overflow-x:hidden!important;overflow-y:auto!important;height:auto!impo
  }
  var essais=0;var timer=setInterval(function(){essais++;if(lancer()||essais>30)clearInterval(timer);},250);
 })();
+</script>
+
+<script id="mmp-quiz-coverage-audit-v6248">
+/* v62.48 — audit de couverture des banques de quiz, sans modifier les contenus. */
+(function(){
+ 'use strict';
+ function norm(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/<[^>]*>/g,' ').replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim();}
+ function inspectGroup(g,classe){
+  var q=Array.isArray(g.q)?g.q:[], f=Array.isArray(g.f)?g.f:[], x=Array.isArray(g.x)?g.x:[], lessons=[];
+  for(var i=0;i<f.length;i++) lessons.push({index:i,title:String(Array.isArray(f[i])?f[i][0]:'Leçon '+(i+1)),total:0,qcm:0,ouvertes:0,exercicePresent:Array.isArray(x[i])&&x[i].length>0,comprendre:0,approfondir:0,reinvestir:0});
+  var seen=Object.create(null),duplicates=[],malformed=[],unlinked=[],invalidLinks=[],qcmSansChoix=[],qcmIndexInvalid=[],openSansCorrection=[];
+  var counts={total:q.length,qcm:0,ouvertes:0,comprendre:0,approfondir:0,reinvestir:0,liees:0,sansLien:0};
+  q.forEach(function(item,qi){
+   if(!Array.isArray(item)||!item.length){malformed.push(qi);return;}
+   var key=norm(item[0]); if(key){if(seen[key]!==undefined)duplicates.push({indices:[seen[key],qi],question:String(item[0]).slice(0,160)});else seen[key]=qi;}
+   var open=item._type==='ouverte';
+   if(open){counts.ouvertes++;if(!Array.isArray(item[1])||!String(item[1][0]||'').trim())openSansCorrection.push(qi);}
+   else {
+    counts.qcm++;
+    if(!Array.isArray(item[1])||item[1].length<2)qcmSansChoix.push(qi);
+    else {var opts=item[1].map(norm);if(new Set(opts).size!==opts.length)qcmSansChoix.push(qi);}
+    if(!Number.isInteger(item[2])||!Array.isArray(item[1])||item[2]<0||item[2]>=item[1].length)qcmIndexInvalid.push(qi);
+   }
+   var level=item._niveauQuiz||'comprendre'; if(counts[level]!==undefined)counts[level]++;
+   if(Number.isInteger(item._lessonIndex)){
+    if(item._lessonIndex>=0&&item._lessonIndex<lessons.length){counts.liees++;var l=lessons[item._lessonIndex];l.total++;if(open)l.ouvertes++;else l.qcm++;if(l[level]!==undefined)l[level]++;}
+    else {invalidLinks.push({question:qi,index:item._lessonIndex,title:String(item[0]).slice(0,120)});counts.sansLien++;}
+   } else {unlinked.push({question:qi,title:String(item[0]).slice(0,120)});counts.sansLien++;}
+  });
+  return {classe:classe,matiere:g.n||g.id,id:g.id,lecons:f.length,exercices:x.length,leconsDetail:lessons,questions:counts,couverture:{leconsAvecQuestion:lessons.filter(function(l){return l.total>0}).length,leconsSansQuestion:lessons.filter(function(l){return l.total===0}).map(function(l){return l.title}),leconsSansQCM:lessons.filter(function(l){return l.qcm===0}).map(function(l){return l.title}),leconsSansOuverte:lessons.filter(function(l){return l.ouvertes===0}).map(function(l){return l.title})},qualite:{doublons:duplicates,questionsMalFormees:malformed,qcmSansChoixValides:qcmSansChoix,qcmIndexCorrectInvalide:qcmIndexInvalid,ouvertesSansCorrection:openSansCorrection,liensInvalides:invalidLinks,questionsSansLecon:unlinked}};
+ }
+ window.__mmpQuizCoverageAudit=function(){
+  var catalogues=[];
+  function add(name,arr){if(Array.isArray(arr))arr.forEach(function(g){catalogues.push(inspectGroup(g,name));});}
+  add('4e',window.S4);add('6e',window.S6);add('5e',window.S5);add('3e',window.S3);
+  var primaire=window.primaire&&typeof window.primaire==='object'?window.primaire:{};
+  ['CP','CE1','CE2','CM1','CM2'].forEach(function(n){add(n,primaire[n]);});
+  if(window.LYCEE&&typeof window.LYCEE==='object')Object.keys(window.LYCEE).forEach(function(n){add(n,window.LYCEE[n]);});
+  var totals={matieres:catalogues.length,lecons:0,exercices:0,leconsSansExercice:0,questions:0,qcm:0,ouvertes:0,leconsSansQuestion:0,questionsSansLecon:0,doublons:0,erreursStructure:0};
+  catalogues.forEach(function(g){totals.lecons+=g.lecons;totals.exercices+=g.exercices;totals.leconsSansExercice+=g.leconsDetail.filter(function(l){return !l.exercicePresent;}).length;totals.questions+=g.questions.total;totals.qcm+=g.questions.qcm;totals.ouvertes+=g.questions.ouvertes;totals.leconsSansQuestion+=g.couverture.leconsSansQuestion.length;totals.questionsSansLecon+=g.qualite.questionsSansLecon.length;totals.doublons+=g.qualite.doublons.length;totals.erreursStructure+=g.qualite.questionsMalFormees.length+g.qualite.qcmSansChoixValides.length+g.qualite.qcmIndexCorrectInvalide.length+g.qualite.ouvertesSansCorrection.length+g.qualite.liensInvalides.length;});
+  var report={version:'62.53',mode:'lecture seule — banques collège, lycée et primaire',totaux:totals,catalogues:catalogues,note:'Audit statique des banques chargées, incluant CP à CM2. Les exercices x sont comptés par catalogue. Les questions/défis créés dynamiquement à l’ouverture du quiz ne peuvent être certifiés sans lancer le parcours réel ; utilisez __mmpQuizRuntimeAudit(listeQuestions) pour contrôler le tableau effectivement affiché.'};
+  window.__mmpQuizCoverageAuditResult=report;
+  window.__mmpQuizRuntimeAudit=function(items){var a=Array.isArray(items)?items:[],bad=[],seen=Object.create(null);a.forEach(function(q,i){if(!Array.isArray(q)||!String(q[0]||'').trim()){bad.push({index:i,issue:'question vide ou mal formée'});return;}var k=norm(q[0]);if(seen[k]!==undefined)bad.push({index:i,issue:'doublon avec '+seen[k]});else seen[k]=i;if(q._type==='ouverte'){if(!Array.isArray(q[1])||!String(q[1][0]||'').trim())bad.push({index:i,issue:'correction ouverte absente'});}else if(!Array.isArray(q[1])||q[1].length<2||!Number.isInteger(q[2])||q[2]<0||q[2]>=q[1].length)bad.push({index:i,issue:'QCM invalide'});});return {questions:a.length,anomalies:bad.length,details:bad,mode:'lecture seule'};};
+  try{console.group('Mon Mini-Prof — audit couverture quiz v62.53');console.table(catalogues.map(function(g){return {classe:g.classe,matiere:g.matiere,lecons:g.lecons,questions:g.questions.total,QCM:g.questions.qcm,ouvertes:g.questions.ouvertes,liees:g.questions.liees,sansLecon:g.questions.sansLien,leconsVides:g.couverture.leconsSansQuestion.length,doublons:g.qualite.doublons.length};}));console.log('Totaux',totals);console.log('Rapport détaillé : window.__mmpQuizCoverageAudit()');console.groupEnd();}catch(e){}
+  return report;
+ };
+ // Ouverture volontaire du rapport dans le navigateur avec ?auditQuiz=1.
+ try{
+  if(window.location&&/[?&]auditQuiz=1(?:&|$)/.test(window.location.search||'')){
+   window.setTimeout(function(){
+    var r=window.__mmpQuizCoverageAudit();if(!r||!document.body)return;
+    var panel=document.createElement('section');panel.id='mmp-quiz-audit-panel';
+    panel.style.cssText='position:fixed;z-index:2147483000;inset:10px;background:#fff;color:#172033;border:2px solid #2563eb;border-radius:12px;padding:14px;overflow:auto;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 40px #0005';
+    var close=document.createElement('button');close.type='button';close.textContent='Fermer le rapport';close.style.cssText='position:sticky;top:0;padding:9px 13px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:700';close.onclick=function(){panel.remove();};panel.appendChild(close);
+    var heading=document.createElement('h2');heading.textContent='Audit des banques de quiz — v62.53';panel.appendChild(heading);
+    var total=document.createElement('pre');total.textContent=JSON.stringify(r.totaux,null,2);total.style.cssText='white-space:pre-wrap;background:#f1f5f9;padding:10px;border-radius:8px';panel.appendChild(total);
+    r.catalogues.forEach(function(g){var section=document.createElement('section');section.style.cssText='border-top:1px solid #cbd5e1;padding:10px 0';var h=document.createElement('h3');h.textContent=g.classe+' — '+g.matiere;section.appendChild(h);var stats=document.createElement('p');stats.textContent=g.lecons+' leçons · '+g.exercices+' exercices · '+g.questions.total+' questions · '+g.questions.qcm+' QCM · '+g.questions.ouvertes+' ouvertes · '+g.questions.liees+' liées · '+g.questions.sansLien+' sans lien';section.appendChild(stats);var detail=document.createElement('pre');detail.textContent='Détail par leçon :\\n'+g.leconsDetail.map(function(l){return '• '+l.title+' — '+l.total+' question(s), '+l.qcm+' QCM, '+l.ouvertes+' ouverte(s)';}).join('\\n');detail.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2ff;padding:9px;border-radius:8px';section.appendChild(detail);var issues=[];if(g.couverture.leconsSansQuestion.length)issues.push('Leçons sans aucune question : '+g.couverture.leconsSansQuestion.join(' ; '));if(g.couverture.leconsSansQCM.length)issues.push('Leçons sans QCM : '+g.couverture.leconsSansQCM.join(' ; '));if(g.couverture.leconsSansOuverte.length)issues.push('Leçons sans question ouverte : '+g.couverture.leconsSansOuverte.join(' ; '));if(g.qualite.questionsSansLecon.length)issues.push('Questions non rattachées : '+g.qualite.questionsSansLecon.map(function(x){return x.title;}).join(' | '));if(g.qualite.doublons.length)issues.push('Doublons : '+g.qualite.doublons.length);if(g.qualite.questionsMalFormees.length||g.qualite.qcmSansChoixValides.length||g.qualite.qcmIndexCorrectInvalide.length||g.qualite.ouvertesSansCorrection.length||g.qualite.liensInvalides.length)issues.push('Anomalies structurelles : '+JSON.stringify(g.qualite));var p=document.createElement('pre');p.textContent=issues.length?issues.join('\n'):'Aucune anomalie détectée par les contrôles automatiques.';p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;padding:9px;border-radius:8px';section.appendChild(p);panel.appendChild(section);});
+    document.body.appendChild(panel);
+   },1200);
+  }
+ }catch(e){}
+})();
+
+</script>
+\n<script id="mmp-v62-53-cp-anglais-banque-renforcee">
+/* v62.53 — CP anglais : banque initiale de 25 questions, remplacée et réalignée en v62.54.
+   Remplace la mini-banque de cinq items qui provoquait des répétitions rapides.
+   Les questions sont des QCM courts, adaptés au CP et liés à leur leçon. */
+(function(){
+ 'use strict';
+ var cat=window.primaire&&window.primaire.CP;
+ if(!Array.isArray(cat))return;
+ var subject=cat.find(function(s){return s&&s.id==='prim_CP_anglais';});
+ if(!subject)return;
+ subject.f=Array.isArray(subject.f)?subject.f:[];
+ subject.x=Array.isArray(subject.x)?subject.x:[];
+ function addLesson(title,objective,notions,example,method,exercise,correction){
+  var existing=subject.f.findIndex(function(f){return f&&String(f[0]||'').trim().toLowerCase()===title.toLowerCase();});
+  if(existing>=0)return existing;
+  var html='<b>🎯 Objectif</b><br>'+objective+'<br><br><b>📘 Comprendre</b><br>'+notions+'<br><br><b>🔎 Exemple</b><br>'+example+'<br><br><b>🪜 Méthode</b><br>'+method+'<br><br><b>✏️ À toi de jouer</b><br>'+exercise;
+  subject.f.push([title,[objective,notions],html]);
+  subject.x.push([exercise,correction]);
+  return subject.f.length-1;
+ }
+ var lesson={
+  colors:subject.f.findIndex(function(f){return /couleurs et les objets de la classe/i.test(String(f&&f[0]||''));}),
+  commands:subject.f.findIndex(function(f){return /consignes simples/i.test(String(f&&f[0]||''));})
+ };
+ if(lesson.colors<0)lesson.colors=addLesson('Dire les couleurs et les objets de la classe','Reconnaître et nommer quelques couleurs et objets familiers en anglais.','Red, blue, green, yellow et black sont des couleurs. Book, pencil, pen et bag sont des objets de la classe.','A yellow pencil signifie « un crayon jaune ».','Écouter le mot ; le répéter ; retrouver l’objet ou la couleur ; dire le groupe de mots complet.','Comment dit-on « un livre bleu » ?','A blue book.') ;
+ if(lesson.commands<0)lesson.commands=addLesson('Comprendre des consignes simples','Comprendre et réaliser des consignes courtes données en anglais.','Stand up signifie se lever ; sit down signifie s’asseoir ; listen signifie écouter ; open your book signifie ouvre ton livre ; repeat signifie répète.','Quand le professeur dit « Stand up », les élèves se lèvent.','Écouter le début de la consigne ; reconnaître le verbe ; faire le geste ; répéter l’expression.','Que faut-il faire quand on entend « Listen » ?','Il faut écouter.') ;
+ lesson.greetings=addLesson('Saluer et se présenter','Employer quelques expressions pour saluer, remercier et dire son prénom.','Hello et good morning servent à saluer. Goodbye sert à prendre congé. My name is… permet de dire son prénom. Please et thank you sont des formules de politesse.','Hello! My name is Lina. signifie « Bonjour ! Je m’appelle Lina. »','Choisir la formule selon le moment ; écouter la réponse ; dire son prénom avec My name is…','Comment dire « Je m’appelle Adam » ?','My name is Adam.') ;
+ lesson.numbers=addLesson('Compter de un à dix','Reconnaître les nombres anglais de one à ten.','One, two, three, four, five, six, seven, eight, nine et ten désignent les nombres de 1 à 10.','Three pencils signifie « trois crayons ».','Écouter le nombre ; le répéter ; compter les objets un à un ; associer le mot au chiffre.','Comment dit-on « cinq » en anglais ?','Five.') ;
+ lesson.animals=addLesson('Nommer quelques animaux','Reconnaître le nom anglais de quelques animaux familiers.','Cat signifie chat ; dog signifie chien ; bird signifie oiseau ; fish signifie poisson ; rabbit signifie lapin.','A small dog signifie « un petit chien ».','Observer l’image ou écouter le mot ; répéter ; associer le mot anglais à l’animal.','Comment dit-on « un poisson » en anglais ?','A fish.') ;
+ var rows=[
+  // Couleurs et objets de la classe — 5 questions.
+  ['Que signifie « red » ?',['Rouge','Bleu','Vert'],0,'Red signifie rouge.',lesson.colors],
+  ['Que signifie « yellow » ?',['Noir','Jaune','Blanc'],1,'Yellow signifie jaune.',lesson.colors],
+  ['Quel mot anglais signifie « livre » ?',['Bag','Pen','Book'],2,'Book signifie livre.',lesson.colors],
+  ['Que signifie « pencil » ?',['Crayon','Gomme','Cartable'],0,'Pencil signifie crayon à papier.',lesson.colors],
+  ['Comment dire « un sac vert » ?',['A blue bag','A green bag','A green book'],1,'Green signifie vert et bag signifie sac.',lesson.colors],
+  // Consignes — 5 questions.
+  ['Que faut-il faire quand on entend « Stand up » ?',['S’asseoir','Se lever','Écrire'],1,'Stand up signifie se lever.',lesson.commands],
+  ['Que signifie « Sit down » ?',['Assieds-toi','Écoute','Répète'],0,'Sit down signifie assieds-toi.',lesson.commands],
+  ['Quelle consigne demande d’écouter ?',['Open your book','Repeat','Listen'],2,'Listen signifie écoute.',lesson.commands],
+  ['Que signifie « Open your book » ?',['Ferme ton livre','Ouvre ton livre','Range ton crayon'],1,'Open your book signifie ouvre ton livre.',lesson.commands],
+  ['Que demande le mot « Repeat » ?',['Répéter','Dessiner','Courir'],0,'Repeat signifie répète.',lesson.commands],
+  // Salutations et présentation — 5 questions.
+  ['Que signifie « Goodbye » ?',['Bonjour','Merci','Au revoir'],2,'Goodbye signifie au revoir.',lesson.greetings],
+  ['Quelle expression signifie « Bonjour » le matin ?',['Good morning','Good night','Thank you'],0,'Good morning est une formule pour saluer le matin.',lesson.greetings],
+  ['Comment dire « Je m’appelle Sara » ?',['I like Sara','My name is Sara','Goodbye Sara'],1,'My name is… permet de dire son prénom.',lesson.greetings],
+  ['Quel mot signifie « s’il te plaît » ?',['Please','Sorry','Goodbye'],0,'Please signifie s’il te plaît.',lesson.greetings],
+  ['Que signifie « Thank you » ?',['Au revoir','Merci','Bonjour'],1,'Thank you signifie merci.',lesson.greetings],
+  // Nombres — 5 questions.
+  ['Quel chiffre correspond à « one » ?',['1','2','3'],0,'One signifie un.',lesson.numbers],
+  ['Que signifie « four » ?',['Deux','Quatre','Cinq'],1,'Four signifie quatre.',lesson.numbers],
+  ['Quel mot anglais signifie « six » ?',['Seven','Eight','Six'],2,'Six signifie six.',lesson.numbers],
+  ['Quel nombre vient après « eight » ?',['Seven','Nine','Ten'],1,'Après eight (huit), vient nine (neuf).',lesson.numbers],
+  ['Que signifie « ten » ?',['Dix','Trois','Neuf'],0,'Ten signifie dix.',lesson.numbers],
+  // Animaux — 5 questions.
+  ['Que signifie « cat » ?',['Chien','Chat','Lapin'],1,'Cat signifie chat.',lesson.animals],
+  ['Quel mot anglais signifie « chien » ?',['Dog','Bird','Fish'],0,'Dog signifie chien.',lesson.animals],
+  ['Que signifie « bird » ?',['Poisson','Cheval','Oiseau'],2,'Bird signifie oiseau.',lesson.animals],
+  ['Quel mot signifie « poisson » ?',['Rabbit','Fish','Cat'],1,'Fish signifie poisson.',lesson.animals],
+  ['Que signifie « rabbit » ?',['Lapin','Oiseau','Chien'],0,'Rabbit signifie lapin.',lesson.animals]
+ ];
+ subject.q=rows.map(function(r){var q=[r[0],r[1].slice(),r[2],r[3]];q._lessonIndex=r[4];q._type='qcm';q._niveauQuiz='comprendre';q._source='mmp-cp-anglais-banque-v6253';return q;});
+ window.__mmpCpEnglishQuizAudit=function(){
+  var qs=subject.q||[],seen=Object.create(null),duplicates=[],invalid=[],byLesson={};
+  qs.forEach(function(q,i){var key=String(q&&q[0]||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();if(seen[key]!==undefined)duplicates.push({index:i,duplicateOf:seen[key],question:q[0]});else seen[key]=i;if(!q||!Array.isArray(q[1])||q[1].length!==3||!Number.isInteger(q[2])||q[2]<0||q[2]>=q[1].length)invalid.push({index:i,issue:'QCM invalide'});if(!q||!Number.isInteger(q._lessonIndex)||q._lessonIndex<0||q._lessonIndex>=subject.f.length)invalid.push({index:i,issue:'Lien de leçon invalide'});var n=q&&subject.f[q._lessonIndex]&&subject.f[q._lessonIndex][0]||'Sans leçon';byLesson[n]=(byLesson[n]||0)+1;});
+  return {classe:'CP',matiere:'Anglais',lecons:subject.f.length,questions:qs.length,questionsParLecon:byLesson,doublons:duplicates,erreurs:invalid,plafondParQuiz:6,mode:'contrôle statique de la banque chargée'};
+ };
+})();
+</script>
+
+<script id="mmp-v62-54-audit-banques-quiz-cp">
+/* v62.54 — refonte des banques de quiz CP : couverture de chaque leçon,
+   deux QCM distincts par leçon, index explicites, corrections courtes.
+   Les anciennes banques sont remplacées uniquement pour les matières listées. */
+(function(){
+ 'use strict';
+ var cat=window.primaire&&window.primaire.CP;
+ if(!Array.isArray(cat))return;
+ var banks={"maths":[["Dans 34, combien y a-t-il de dizaines ?",["3","4","34"],0,"34 contient 3 dizaines et 4 unités.",0],["Quel nombre correspond à 5 dizaines et 2 unités ?",["25","52","502"],1,"5 dizaines valent 50 ; avec 2 unités, cela fait 52.",0],["Mila a 8 cubes et en reçoit 4. Combien en a-t-elle ?",["11","12","13"],1,"8 + 4 = 12 cubes.",1],["Il y a 13 pommes. On en mange 5. Combien en reste-t-il ?",["7","8","9"],1,"13 − 5 = 8 pommes.",1],["Quelle figure a 3 côtés ?",["Un carré","Un triangle","Un rectangle"],1,"Un triangle possède 3 côtés.",2],["Où se trouve un objet placé sous la table ?",["Au-dessus","À côté","En dessous"],2,"Sous signifie en dessous de la table.",2],["Quel nombre est le plus grand ?",["48","84","44"],1,"84 a 8 dizaines, contre 4 dizaines pour 48 et 44.",3],["Range ces nombres du plus petit au plus grand : 12, 21, 18.",["12, 18, 21","18, 12, 21","21, 18, 12"],0,"On compare les dizaines puis les unités : 12, 18, 21.",3],["Combien font 9 + 6 ?",["14","15","16"],1,"9 + 6 = 15.",4],["Combien font 14 − 7 ?",["6","7","8"],1,"14 − 7 = 7.",4],["Dans 47, le chiffre 4 représente…",["4 unités","4 dizaines","7 dizaines"],1,"Le 4 est à la place des dizaines : il vaut 40.",5],["Quel nombre est formé de 6 dizaines et 3 unités ?",["36","63","603"],1,"6 dizaines et 3 unités donnent 63.",5],["Quel nombre faut-il ajouter à 6 pour faire 10 ?",["3","4","5"],1,"6 + 4 = 10.",6],["10 − 8 = ?",["1","2","3"],1,"Le complément de 8 à 10 est 2.",6],["Sur une droite graduée de 1 en 1, quel nombre vient après 5 ?",["4","6","7"],1,"Après 5 vient 6.",7],["Sur une droite graduée, 9 est placé avant 12. Quel nombre est le plus petit ?",["9","12","Ils sont égaux"],0,"9 est inférieur à 12.",7],["Lina a 5 billes. Elle en gagne 3 puis en donne 2. Combien lui en reste-t-il ?",["5","6","7"],1,"5 + 3 = 8, puis 8 − 2 = 6.",8],["Un bus transporte 7 enfants. 2 montent puis 3 descendent. Combien restent dans le bus ?",["5","6","7"],1,"7 + 2 − 3 = 6 enfants.",8],["Quelle forme a 6 faces carrées ?",["Un cube","Une boule","Un cylindre"],0,"Un cube possède 6 faces carrées.",9],["Quel solide peut rouler comme une balle ?",["Un cube","Une boule","Une pyramide"],1,"La boule possède une surface arrondie et peut rouler.",9],["Combien de côtés a un rectangle ?",["3","4","5"],1,"Un rectangle a 4 côtés.",10],["Dans un carré, les côtés ont-ils la même longueur ?",["Oui","Non","Seulement deux"],0,"Les quatre côtés d’un carré ont la même longueur.",10],["Quelle unité utilise-t-on pour mesurer un crayon ?",["Le centimètre","Le kilogramme","Le litre"],0,"La longueur d’un crayon se mesure en centimètres.",11],["Une règle mesure 20 cm. Une autre mesure 12 cm. Laquelle est la plus longue ?",["Celle de 12 cm","Celle de 20 cm","Elles sont égales"],1,"20 cm est plus grand que 12 cm.",11],["La grande aiguille est sur 12 et la petite sur 4. Quelle heure est-il ?",["4 h","12 h","4 h 30"],0,"La petite aiguille indique 4 et la grande est sur 12 : il est 4 heures.",12],["La petite aiguille est entre 7 et 8 et la grande sur 6. Quelle heure est-il ?",["7 h","7 h 30","8 h 30"],1,"La grande aiguille sur 6 indique une demi-heure : 7 h 30.",12],["Quel objet est le plus lourd ?",["Une plume","Un dictionnaire","Une feuille"],1,"Un dictionnaire est généralement bien plus lourd.",13],["Pour comparer la masse de deux objets, quel instrument utilise-t-on ?",["Une balance","Une règle","Une horloge"],0,"Une balance permet de comparer ou mesurer des masses.",13],["Dans un tableau, quelle information donne une ligne ?",["Des informations regroupées","La couleur du papier","Toujours une addition"],0,"Une ligne regroupe des informations sur un élément ou une catégorie.",14],["Le tableau indique 4 vélos rouges et 3 bleus. Combien y a-t-il de vélos ?",["6","7","8"],1,"4 + 3 = 7 vélos.",14]],"fr":[["Après avoir écouté une histoire, que faut-il repérer pour la raconter ?",["Les personnages et les événements","Seulement la couleur du livre","Le nombre de pages uniquement"],0,"Les personnages et les événements aident à raconter l’histoire.",0],["Qui fait généralement avancer l’histoire ?",["Un personnage","La couverture","Le titre seul"],0,"Les personnages réalisent les actions de l’histoire.",0],["Dans le mot « bateau », combien de syllabes entend-on ?",["1","2","3"],1,"Ba-teau : deux syllabes.",1],["Quel mot commence comme « moto » ?",["Maman","Soleil","Lapin"],0,"Maman et moto commencent par le son [m].",1],["Quelle suite forme une phrase correcte ?",["Le chat dort.","Dort chat le.","Chat le dort"],0,"Les mots sont dans l’ordre et la phrase se termine par un point.",2],["Quel signe termine cette phrase : « Où vas-tu » ?",[".","?","!"],1,"Une question se termine par un point d’interrogation.",2],["Pour lire un mot nouveau, que peut-on faire ?",["Assembler les syllabes","Deviner sans regarder","Sauter toutes les lettres"],0,"On décode le mot en assemblant les syllabes.",3],["Quel mot peut-on former avec « pa » et « pier » ?",["Papier","Papi","Paire"],0,"pa + pier forme le mot papier.",3],["La consigne dit « Entoure le chat ». Que faut-il faire ?",["Dessiner un chat","Faire un cercle autour du chat","Colorier toute la page"],1,"Entourer signifie tracer un cercle autour de l’élément.",4],["Dans « Colorie le rond en rouge », que faut-il colorier ?",["Le carré","Le rond","La feuille entière"],1,"La consigne demande de colorier le rond.",4],["Quelle lettre est la même en majuscule et minuscule ?",["A et a","B et d","M et n"],0,"A est la majuscule de a.",5],["Quelle est la majuscule de la lettre « m » ?",["N","M","W"],1,"La majuscule de m est M.",5],["Dans « bateau », quelles lettres forment le son [o] ?",["b","eau","t"],1,"Les lettres eau peuvent produire le son [o].",6],["Dans « chat », quelles lettres écrivent le son [ch] ?",["ch","a","t"],0,"Les deux lettres c et h écrivent le son [ch].",6],["Quel mot contient le son « ou » ?",["Loup","Lapin","Lune"],0,"Loup contient le son ou.",7],["Quel mot contient le son « an » ?",["Pomme","Banc","Vélo"],1,"Banc contient le son an.",7],["Combien de mots dans « Le petit chat dort » ?",["3","4","5"],1,"Le, petit, chat, dort : quatre mots.",8],["Quel signe sépare les mots dans une phrase écrite ?",["Un espace","Une virgule entre chaque lettre","Un accent"],0,"Les espaces séparent les mots.",8],["Quel déterminant convient : « … maison » ?",["Le","Une","Des"],1,"« Une maison » est correct.",9],["Dans « les oiseaux », quel est le déterminant ?",["oiseaux","les","aucun"],1,"« Les » accompagne le nom oiseaux.",9],["Dans « Léo chante », quel mot indique l’action ?",["Léo","chante","le"],1,"Chante est le verbe : il indique l’action.",10],["Dans « Le bébé dort », quel est le verbe ?",["bébé","Le","dort"],2,"Dort indique ce que fait le bébé.",10],["Quel pronom peut remplacer « Lina » ?",["Il","Elle","Nous"],1,"Elle peut remplacer le prénom Lina.",11],["Dans « Tom joue. Il rit. », qui désigne « il » ?",["Tom","Le ballon","La maîtresse"],0,"Le pronom il reprend Tom.",11],["Quel mot indique une action passée ?",["Hier","Demain","Bientôt"],0,"Hier indique un moment déjà passé.",12],["Quel mot annonce une action à venir ?",["Avant","Demain","Hier"],1,"Demain indique le futur proche dans le temps.",12],["Quelle ponctuation termine « Comme il est grand… » si l’on s’exclame ?",["!","?",";"],0,"Le point d’exclamation marque une émotion ou une exclamation.",13],["Quel signe termine une phrase qui raconte quelque chose ?",["?",".","!"],1,"Une phrase déclarative se termine généralement par un point.",13],["La consigne dit « Barre le mot intrus ». Que faut-il faire ?",["Entourer tous les mots","Barrer le mot qui ne convient pas","Recopier la consigne"],1,"Il faut repérer puis barrer le mot qui ne va pas avec les autres.",14],["Pourquoi relire une consigne ?",["Pour vérifier ce qu’il faut faire","Pour changer les mots","Pour éviter de regarder l’exercice"],0,"Relire aide à comprendre et à respecter toutes les étapes.",14]],"sciences":[["De quoi une plante a-t-elle besoin pour grandir ?",["D’eau et de lumière","De bonbons","De jouets"],0,"L’eau et la lumière sont nécessaires à la croissance de nombreuses plantes.",0],["Quel animal a besoin de boire de l’eau ?",["Le chat","Une pierre","Une chaise"],0,"Les animaux sont des êtres vivants et ont besoin d’eau.",0],["Quel matériau est souple ?",["Le tissu","Le verre","La pierre"],0,"Le tissu peut se plier facilement : il est souple.",1],["Quel objet est fabriqué en métal ?",["Une cuillère en acier","Une feuille","Un morceau de coton"],0,"L’acier est un métal utilisé pour fabriquer des cuillères.",1],["Quelle saison vient après l’été ?",["L’automne","Le printemps","L’hiver"],0,"L’automne vient après l’été.",2],["Que peut-on observer pour voir le temps qui passe ?",["Les changements des saisons","La couleur d’un crayon","Le nombre de jouets"],0,"Les saisons et leurs changements montrent le passage du temps.",2],["Que devient une graine quand elle germe ?",["Une jeune plante","Une pierre","Un animal"],0,"La germination donne naissance à une jeune plante.",3],["Quelle partie sort souvent en premier lors de la germination ?",["La racine","La fleur","Le fruit"],0,"La petite racine apparaît généralement en premier.",3],["L’eau dans un verre est dans quel état ?",["Solide","Liquide","Gazeux"],1,"L’eau que l’on boit est à l’état liquide.",4],["Un glaçon est-il solide ou liquide ?",["Solide","Liquide","Gazeux"],0,"Un glaçon est de l’eau à l’état solide.",4],["Quel animal a des plumes ?",["Le canard","Le chat","Le cheval"],0,"Le canard est un oiseau et possède des plumes.",5],["Quel animal est un mammifère ?",["La grenouille","Le chien","Le papillon"],1,"Le chien est un mammifère : il allaite ses petits.",5],["Quelle partie de la plante absorbe surtout l’eau du sol ?",["Les racines","Les fleurs","Les fruits"],0,"Les racines prélèvent l’eau et les sels minéraux dans le sol.",6],["Quelle partie porte souvent les feuilles ?",["La tige","La racine","La graine seule"],0,"La tige porte les feuilles et soutient la plante.",6],["Où vit naturellement un poisson ?",["Dans l’eau","Dans un nid dans un arbre","Dans le désert"],0,"Le poisson vit dans un milieu aquatique.",7],["Quel animal est adapté à la vie dans un milieu très sec ?",["Le chameau","La truite","Le dauphin"],0,"Le chameau est adapté aux milieux arides.",7],["Pourquoi les êtres vivants ont-ils besoin d’eau ?",["Pour vivre et fonctionner","Pour devenir des pierres","Pour changer de couleur"],0,"L’eau est indispensable au fonctionnement des êtres vivants.",8],["Une plante sans eau pendant longtemps…",["Peut se faner","Grandit toujours mieux","Devient un animal"],0,"Sans eau, la plante se déshydrate et peut se faner.",8],["Que devient l’eau quand elle gèle ?",["De la glace","De la vapeur","Du sable"],0,"En gelant, l’eau liquide devient de la glace.",9],["Comment appelle-t-on l’eau sous forme de vapeur ?",["État gazeux","État solide","État métallique"],0,"La vapeur d’eau est de l’eau à l’état gazeux.",9],["Pourquoi une ombre apparaît-elle ?",["Un objet bloque la lumière","L’objet produit de l’eau","Le sol devient transparent"],0,"Une ombre apparaît lorsqu’un objet empêche la lumière de passer.",10],["Que se passe-t-il si on éloigne l’objet de l’écran avec une lampe fixe ?",["La taille de l’ombre peut changer","La lumière disparaît toujours","L’objet devient lumineux"],0,"La position de l’objet modifie la taille et la forme de l’ombre.",10],["Quel matériau est transparent ?",["Le verre clair","Le bois","Le carton"],0,"On peut voir à travers le verre clair.",11],["Quel matériau est absorbant ?",["Une éponge","Une plaque de métal","Une vitre"],0,"Une éponge absorbe une partie de l’eau.",11],["Dans quelle poubelle met-on généralement une bouteille en plastique recyclable ?",["Le bac de tri adapté","La poubelle de compost","Dans la rue"],0,"Les emballages recyclables se déposent dans le bac de tri prévu.",12],["Pourquoi trier les déchets ?",["Pour faciliter leur réutilisation ou leur recyclage","Pour les rendre invisibles","Pour les mélanger davantage"],0,"Le tri permet de récupérer des matières et de limiter les déchets.",12],["Quel instrument mesure la température de l’air ?",["Un thermomètre","Une règle","Une balance"],0,"Un thermomètre mesure la température.",13],["Quel temps annonce un ciel couvert ?",["Beaucoup de nuages","Un ciel sans nuage","De la neige obligatoire"],0,"Un ciel couvert est rempli de nuages.",13],["Que doit montrer un dessin d’observation ?",["Ce que l’on voit réellement","Ce que l’on imagine seulement","Un dessin décoratif sans rapport"],0,"Un dessin d’observation représente fidèlement les éléments observés.",14],["Pourquoi ajouter un titre à un dessin d’observation ?",["Pour préciser ce qui est représenté","Pour cacher les détails","Pour remplacer le dessin"],0,"Le titre indique le sujet observé.",14]],"hg":[["Quel moment vient après le matin ?",["L’après-midi","La nuit","La veille"],0,"Dans la journée, l’après-midi vient après le matin.",0],["Combien de jours compte une semaine ?",["5","6","7"],2,"Une semaine compte sept jours.",0],["À quoi sert un plan du quartier ?",["À repérer les lieux","À mesurer la température","À raconter une chanson"],0,"Un plan aide à localiser les rues et les bâtiments.",1],["Quel lieu trouve-t-on souvent dans un quartier ?",["Une école","Un volcan actif","Un océan"],0,"Une école est un lieu courant d’un quartier.",1],["Pourquoi existe-t-il des règles à l’école ?",["Pour vivre et travailler ensemble","Pour empêcher d’apprendre","Pour faire gagner toujours la même personne"],0,"Les règles protègent chacun et organisent la vie collective.",2],["Que faire si deux élèves veulent le même jeu ?",["Chercher un tour de rôle","Pousser l’autre","Cacher le jeu"],0,"Le tour de rôle permet de partager équitablement.",2],["Sur un plan, comment représente-t-on souvent l’école ?",["Par un dessin ou un symbole","Par une phrase très longue","Par une photo du ciel"],0,"Les plans utilisent des symboles pour représenter les lieux.",3],["Quel repère peut aider à trouver la sortie de l’école ?",["Un panneau ou un symbole","La couleur des nuages","Le bruit d’un animal"],0,"Les panneaux et repères aident à s’orienter.",3],["Quel moment vient en premier ?",["Le réveil","Le déjeuner du soir","Le coucher"],0,"On se réveille avant les activités de la journée.",4],["Que fait-on généralement après le déjeuner de midi ?",["On reprend les activités de l’après-midi","On se réveille","On prend le petit-déjeuner"],0,"Le déjeuner de midi précède les activités de l’après-midi.",4],["Quel mois vient après avril ?",["Mars","Mai","Juin"],1,"Mai vient après avril.",5],["Quel jour vient avant vendredi ?",["Jeudi","Samedi","Lundi"],0,"Jeudi vient juste avant vendredi.",5],["Combien de mois y a-t-il dans une année ?",["10","11","12"],2,"Une année compte douze mois.",6],["Sur un calendrier, à quoi sert une case ?",["À repérer un jour","À mesurer une longueur","À dessiner une carte"],0,"Chaque case correspond à une date ou à un jour.",6],["Que peut-on voir dans un paysage rural ?",["Des champs et des fermes","Seulement des gratte-ciel","Uniquement des bateaux"],0,"Les champs et les fermes sont des éléments fréquents d’un paysage rural.",7],["Quel élément appartient à un paysage urbain ?",["Des immeubles","Un glacier","Une forêt tropicale uniquement"],0,"Les immeubles sont fréquents dans les paysages urbains.",7],["Sur un plan, une légende sert à…",["Expliquer les symboles","Donner la météo","Compter les habitants"],0,"La légende explique la signification des symboles.",8],["Pour trouver la bibliothèque sur un plan, que faut-il regarder ?",["Le symbole et la légende","Le prix du plan","La couleur du cartable"],0,"On repère le symbole puis on vérifie sa signification dans la légende.",8],["Quel mot indique une position proche ?",["À côté de","Très loin de","Derrière la montagne"],0,"À côté de signifie près d’un autre lieu ou objet.",9],["Si le parc est entre l’école et la mairie, où se trouve-t-il ?",["Au milieu des deux","Derrière l’école obligatoirement","En dehors du quartier"],0,"Entre indique une position au milieu de deux repères.",9],["Quelle saison est souvent la plus froide ?",["L’hiver","L’été","Le printemps"],0,"L’hiver est généralement la saison la plus froide.",10],["En automne, que font souvent les feuilles de certains arbres ?",["Elles changent de couleur et tombent","Elles deviennent des pierres","Elles se transforment en fleurs"],0,"De nombreux arbres perdent leurs feuilles en automne.",10],["Où travaille généralement un boulanger ?",["Dans une boulangerie","Dans une gare","Dans une mairie"],0,"Le boulanger fabrique et vend du pain dans une boulangerie.",11],["Où peut travailler une infirmière ?",["Dans un hôpital","Dans un garage","Dans un stade uniquement"],0,"Une infirmière peut travailler dans un hôpital ou un centre de soins.",11],["Quel transport circule sur des rails ?",["Le train","Le vélo","Le bateau"],0,"Le train circule sur des rails.",12],["Quel moyen de transport se déplace sur l’eau ?",["Le bateau","Le bus","Le tramway"],0,"Le bateau navigue sur l’eau.",12],["Où traverse-t-on une rue en sécurité ?",["Sur un passage piéton","Entre deux voitures garées sans regarder","N’importe où en courant"],0,"Le passage piéton est prévu pour traverser ; il faut aussi regarder.",13],["Avant de traverser, que faut-il faire ?",["Regarder des deux côtés et écouter","Fermer les yeux","Courir sans s’arrêter"],0,"Il faut vérifier que la traversée est possible et sûre.",13],["Pour raconter un événement, que faut-il faire ?",["Respecter l’ordre des actions","Mélanger toutes les étapes","Commencer par la fin sans l’expliquer"],0,"L’ordre chronologique aide à comprendre ce qui s’est passé.",14],["Quel mot indique qu’un événement arrive ensuite ?",["Puis","Hier","Avant"],0,"Puis annonce l’étape qui suit.",14]],"emc":[["Comment montrer du respect à un camarade ?",["L’écouter et ne pas se moquer","L’interrompre sans cesse","Cacher ses affaires"],0,"Écouter et ne pas se moquer respecte la personne.",0],["Deux élèves sont différents. Ont-ils les mêmes droits ?",["Oui","Non","Seulement s’ils sont amis"],0,"Tous les enfants ont les mêmes droits fondamentaux.",0],["Avant de traverser la rue, que faut-il faire ?",["Regarder et écouter","Courir les yeux fermés","Suivre un ballon sans regarder"],0,"Il faut vérifier la circulation avant de traverser.",1],["Que faire si un objet dangereux est trouvé ?",["Ne pas le toucher et prévenir un adulte","Le cacher dans son sac","Jouer avec"],0,"On ne touche pas un objet dangereux et on prévient un adulte.",1],["Que faire si un camarade a besoin d’aide ?",["L’aider ou prévenir un adulte","Rire de lui","Partir sans rien dire"],0,"Aider et alerter un adulte favorise la solidarité.",2],["Dans un jeu collectif, pourquoi partager le matériel ?",["Pour que chacun puisse participer","Pour garder tout pour soi","Pour empêcher les autres de jouer"],0,"Partager permet à chacun de participer.",2],["Si tu es inquiet, que peux-tu faire ?",["En parler à un adulte de confiance","Garder toujours le secret","Faire du mal à quelqu’un"],0,"Parler à un adulte de confiance permet d’obtenir de l’aide.",3],["Quel mot peut aider à dire ce que l’on ressent ?",["Je suis triste","Tu es nul","Tais-toi"],0,"Nommer son émotion aide les autres à comprendre ce que l’on ressent.",3],["Pourquoi attendre son tour ?",["Pour respecter les autres","Pour empêcher le jeu","Pour être toujours premier"],0,"Attendre son tour permet à chacun de participer.",4],["Que faire si une règle semble injuste ou incomprise ?",["En parler calmement à l’adulte","Crier et pousser","Ne jamais écouter"],0,"On peut expliquer son désaccord calmement et demander une explication.",4],["Quel est un droit de l’enfant ?",["Le droit à l’éducation","Le droit de faire peur aux autres","Le droit de tout prendre"],0,"Chaque enfant a droit à l’éducation.",5],["Quel adulte peut aider à protéger les droits d’un enfant à l’école ?",["Un enseignant ou un adulte de confiance","Un inconnu dans la rue","Personne"],0,"Un adulte de confiance peut écouter et aider l’enfant.",5],["Que signifie respecter une différence ?",["Accepter que chacun soit différent","Se moquer des autres","Exclure ceux qui ne nous ressemblent pas"],0,"Respecter les différences signifie traiter chacun avec dignité.",6],["Un camarade utilise un fauteuil roulant. Que faut-il faire ?",["L’inclure dans le jeu et respecter ses besoins","L’écarter automatiquement","Déplacer son fauteuil sans demander"],0,"L’inclusion consiste à permettre à chacun de participer.",6],["Comment coopérer pour ranger la classe ?",["Se répartir les tâches","Tout laisser à une personne","Cacher le matériel"],0,"Se répartir les tâches permet de travailler ensemble.",7],["Dans un travail à plusieurs, que faut-il faire ?",["Écouter les idées de chacun","Imposer toujours son idée","Ne pas laisser parler les autres"],0,"Écouter chacun aide le groupe à coopérer.",7],["Quel mot décrit une émotion agréable ?",["Joie","Colère","Peur"],0,"La joie est une émotion agréable.",8],["Que peux-tu faire quand tu es en colère ?",["Respirer et demander à parler","Frapper quelqu’un","Casser un objet"],0,"Respirer et parler aide à exprimer la colère sans blesser.",8],["Pourquoi respecter les règles de sécurité ?",["Pour éviter les accidents","Pour aller plus vite à tout prix","Pour gêner les autres"],0,"Les règles de sécurité protègent les personnes.",9],["Dans la cour, comment jouer sans danger ?",["Laisser de l’espace aux autres","Bousculer les élèves","Lancer des objets vers les visages"],0,"Laisser de l’espace réduit les risques de blessure.",9],["Si tu ne peux pas résoudre seul un problème, que faire ?",["Demander de l’aide","Te mettre en danger","Faire semblant de ne rien voir"],0,"Demander de l’aide est une bonne réaction.",10],["À qui parler si tu te sens en danger à l’école ?",["À un adulte de confiance","À personne","À un inconnu choisi au hasard"],0,"Un adulte de confiance peut intervenir et protéger.",10],["Lors d’un vote, que fait-on ?",["On choisit parmi plusieurs propositions","On impose son choix à tous","On ne laisse personne répondre"],0,"Le vote permet d’exprimer un choix.",11],["Pourquoi chaque voix compte-t-elle ?",["Parce que chacun peut participer à la décision","Parce qu’une seule personne décide toujours","Parce que le résultat est fixé avant"],0,"Le vote donne à chacun la possibilité de participer.",11],["Comment prendre soin d’un bien commun ?",["Le ranger et ne pas le dégrader","Le casser","Le garder uniquement pour soi"],0,"Un bien commun est utilisé par plusieurs personnes : il faut en prendre soin.",12],["La cour de récréation est un espace…",["Partagé","Réservé à une seule personne","Privé à chaque élève"],0,"La cour est un espace partagé par les élèves.",12],["« Il pleut aujourd’hui » est plutôt…",["Un fait vérifiable","Une préférence personnelle","Une règle de jeu"],0,"On peut vérifier s’il pleut en observant la météo.",13],["« Le bleu est la plus belle couleur » est plutôt…",["Une opinion","Un fait mesuré","Une date"],0,"La beauté d’une couleur dépend d’un avis personnel.",13],["Que faire si un camarade est mis à l’écart ?",["L’inviter à participer et prévenir un adulte si besoin","Se moquer avec les autres","L’ignorer toujours"],0,"Inclure la personne et demander de l’aide si nécessaire lutte contre l’exclusion.",14],["Pourquoi ne faut-il pas laisser quelqu’un seul face au harcèlement ?",["Parce qu’il faut protéger et chercher de l’aide","Parce que ce n’est jamais grave","Parce qu’il faut se venger"],0,"Il faut soutenir la personne et alerter un adulte de confiance.",14]],"anglais":[["How do you say « bonjour » in English?",["Hello","Goodbye","Please"],0,"Hello signifie bonjour.",0],["Which word means « au revoir »?",["Thanks","Goodbye","Hello"],1,"Goodbye signifie au revoir.",0],["What colour is « red »?",["Rouge","Bleu","Vert"],0,"Red signifie rouge.",1],["What number is « five »?",["Deux","Cinq","Dix"],1,"Five signifie cinq.",1],["What does « Stand up » mean?",["Assieds-toi","Lève-toi","Ferme le livre"],1,"Stand up signifie lève-toi.",2],["What does « Listen » mean?",["Écoute","Écris","Dessine"],0,"Listen signifie écoute.",2],["What is « a pencil »?",["Un crayon","Une porte","Une chaise"],0,"A pencil signifie un crayon.",3],["What is « a book »?",["Un sac","Un livre","Une gomme"],1,"A book signifie un livre.",3],["What does « Open your book » mean?",["Ferme ton livre","Ouvre ton livre","Range ton livre"],1,"Open your book signifie ouvre ton livre.",4],["What does « Sit down » mean?",["Assieds-toi","Lève la main","Regarde"],0,"Sit down signifie assieds-toi.",4],["Which expression means « salut »?",["Hi","Sorry","Good night"],0,"Hi est une façon familière de dire salut.",5],["Which expression means « à bientôt »?",["See you soon","Good morning","Thank you"],0,"See you soon signifie à bientôt.",5],["How do you say « Je m’appelle Léa »?",["My name is Léa","I am blue","Goodbye Léa"],0,"My name is… sert à dire son prénom.",6],["What can you answer to « What is your name? »?",["My name is Tom","I am ten blue","See you"],0,"My name is Tom répond à la question sur le prénom.",6],["What number is « eight »?",["Six","Eight","Ten"],1,"Eight signifie huit.",7],["What number comes after « four »?",["Three","Five","Seven"],1,"Five vient après four.",7],["Which word means « chat »?",["Dog","Cat","Bird"],1,"Cat signifie chat.",8],["Which word means « chien »?",["Dog","Fish","Horse"],0,"Dog signifie chien.",8],["Where are your eyes?",["On your face","On your feet","On your hands"],0,"Les yeux se trouvent sur le visage.",9],["Which word means « hands »?",["Pieds","Mains","Oreilles"],1,"Hands signifie mains.",9],["How do you say « Je suis heureux »?",["I am happy","I am hungry","I am blue"],0,"Happy signifie heureux ou contente.",10],["What does « tired » mean?",["Fatigué","Rapide","Grand"],0,"Tired signifie fatigué.",10],["What colour is « green »?",["Vert","Noir","Rose"],0,"Green signifie vert.",11],["What colour is « yellow »?",["Bleu","Jaune","Blanc"],1,"Yellow signifie jaune.",11],["What does « Close the door » mean?",["Ouvre la porte","Ferme la porte","Regarde la porte"],1,"Close the door signifie ferme la porte.",12],["What does « Raise your hand » mean?",["Lève la main","Baisse la tête","Ouvre le cahier"],0,"Raise your hand signifie lève la main.",12],["How do you say « J’aime la musique »?",["I like music","I am music","I have music"],0,"I like exprime ce que l’on aime.",13],["Which sentence says « Je n’aime pas le lait »?",["I like milk","I don’t like milk","I am milk"],1,"I don’t like signifie je n’aime pas.",13],["What does « How are you? » ask?",["Comment ça va ?","Quel âge as-tu ?","Comment t’appelles-tu ?"],0,"How are you? demande comment va la personne.",14],["Which answer means « Ça va bien, merci »?",["I am fine, thank you","My name is Sam","Goodbye"],0,"I am fine, thank you signifie je vais bien, merci.",14],["Which greeting can you use in the morning?",["Good morning","Good night","Goodbye"],0,"Good morning signifie bonjour le matin.",15],["How do you introduce yourself?",["Hello, my name is Ali","I am a pencil","See you yesterday"],0,"Hello, my name is… permet de saluer et se présenter.",15]],"eps":[["Avant de courir, que faut-il faire ?",["S’échauffer doucement","Pousser les autres","Fermer les yeux"],0,"Un échauffement prépare le corps à l’activité.",0],["Pour jouer dans la cour, que faut-il respecter ?",["Les espaces et les règles","Seulement sa propre envie","Aucune règle"],0,"Respecter les espaces et les règles évite les collisions.",0],["Pour lancer un ballon vers un camarade, que faut-il viser ?",["Une zone sûre et dégagée","Son visage","Une fenêtre"],0,"On vise une zone sûre et on adapte la force du lancer.",1],["Pour attraper un ballon, que faut-il faire ?",["Regarder le ballon et préparer ses mains","Tourner le dos","Fermer les yeux"],0,"Regarder le ballon et placer ses mains aide à le réceptionner.",1]],"arts":[["Que donne le mélange du bleu et du jaune ?",["Du vert","Du rouge","Du noir"],0,"Le bleu et le jaune donnent du vert.",0],["Quelle forme a quatre côtés de même longueur et quatre angles droits ?",["Un carré","Un cercle","Un triangle"],0,"Le carré possède quatre côtés égaux et quatre angles droits.",0],["Quel outil peut laisser une trace de couleur ?",["Un crayon de couleur","Une règle seule","Une gomme seule"],0,"Un crayon de couleur permet de tracer et colorier.",0],["Dans une musique, le rythme organise…",["Les sons dans le temps","Les couleurs sur une feuille","Les objets dans une boîte"],0,"Le rythme organise la durée et l’enchaînement des sons.",1],["Quel geste aide à reproduire un rythme simple ?",["Frapper régulièrement dans les mains","Parler plus fort","Courir dans la salle"],0,"Frapper régulièrement permet de reproduire une pulsation.",1],["Que peut-on faire pour écouter un rythme ?",["Repérer les battements qui reviennent","Regarder seulement la couverture","Fermer les oreilles"],0,"On écoute les battements et leur régularité.",1]]};
+ Object.keys(banks).forEach(function(id){
+  var subject=cat.find(function(s){return s&&s.id==='prim_CP_'+id;});
+  if(!subject||!Array.isArray(subject.f))return;
+  var rows=banks[id];
+  subject.q=rows.map(function(r,i){
+   var q=[r[0],r[1].slice(),r[2],r[3]];
+   q._lessonIndex=r[4];q._type='qcm';q._niveauQuiz='comprendre';
+   q._source='mmp-cp-banque-complete-v6254';q._questionId='cp-'+id+'-'+r[4]+'-'+(i+1);
+   return q;
+  });
+ });
+ window.__mmpCpQuizAudit6254=function(){
+  return cat.map(function(s){
+   var qs=Array.isArray(s.q)?s.q:[],seen=Object.create(null),dups=[],invalid=[],byLesson={};
+   qs.forEach(function(q,i){
+    var k=String(q&&q[0]||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+    if(seen[k]!==undefined)dups.push({index:i,duplicateOf:seen[k]});else seen[k]=i;
+    if(!q||!Number.isInteger(q._lessonIndex)||q._lessonIndex<0||q._lessonIndex>=s.f.length)invalid.push(i);
+    else byLesson[q._lessonIndex]=(byLesson[q._lessonIndex]||0)+1;
+    if(!Array.isArray(q&&q[1])||q[1].length!==3||!Number.isInteger(q[2])||q[2]<0||q[2]>=3||!String(q[3]||'').trim())invalid.push(i);
+   });
+   return {id:s.id,matiere:s.n,lecons:s.f.length,questions:qs.length,questionsParLecon:byLesson,leconsSansQuestion:Array.from({length:s.f.length},function(_,i){return i;}).filter(function(i){return !byLesson[i];}),doublons:dups,anomalies:invalid};
+  });
+ };
+})();
+</script>
+
+<script>
+/* v62.55 — audit transversal complet des banques de quiz : primaire, collège,
+   lycée général, séries technologiques et familles professionnelles.
+   Lecture seule : aucun contenu de cours ou de quiz n'est modifié. */
+(function(){
+ 'use strict';
+ function norm(v){return String(v==null?'':v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/<[^>]*>/g,' ').replace(/[^a-z0-9]+/g,' ').replace(/\s+/g,' ').trim();}
+ function inspect(g,level,track){
+  var q=Array.isArray(g&&g.q)?g.q:[],f=Array.isArray(g&&g.f)?g.f:[],x=Array.isArray(g&&g.x)?g.x:[];
+  var lessons=f.map(function(row,i){return {index:i,title:String(Array.isArray(row)?row[0]:'Leçon '+(i+1)),questions:0,qcm:0,ouvertes:0,exercisePresent:Array.isArray(x[i])&&x[i].length>0};});
+  var seen=Object.create(null),duplicates=[],malformed=[],unlinked=[],invalidLinks=[],badOptions=[],badAnswer=[],openNoCorrection=[];
+  var counts={total:q.length,qcm:0,ouvertes:0,liees:0,sansLien:0,invalidLinks:0};
+  q.forEach(function(item,qi){
+   if(!Array.isArray(item)||!item.length){malformed.push(qi);return;}
+   var key=norm(item[0]);if(key){if(seen[key]!==undefined)duplicates.push({indices:[seen[key],qi],question:String(item[0]).slice(0,140)});else seen[key]=qi;}
+   var open=item._type==='ouverte';
+   if(open){counts.ouvertes++;if(!Array.isArray(item[1])||!String(item[1][0]||'').trim())openNoCorrection.push(qi);}
+   else{
+    counts.qcm++;
+    if(!Array.isArray(item[1])||item[1].length<2||item[1].some(function(v){return !String(v==null?'':v).trim();})||new Set(item[1].map(function(v){var raw=String(v==null?'':v).toLowerCase().trim();return raw.length<=2?raw:norm(raw);})).size!==item[1].length)badOptions.push(qi);
+    if(!Number.isInteger(item[2])||!Array.isArray(item[1])||item[2]<0||item[2]>=item[1].length)badAnswer.push(qi);
+   }
+   if(Number.isInteger(item._lessonIndex)){
+    if(item._lessonIndex>=0&&item._lessonIndex<lessons.length){counts.liees++;var l=lessons[item._lessonIndex];l.questions++;if(open)l.ouvertes++;else l.qcm++;}
+    else{counts.invalidLinks++;invalidLinks.push({question:qi,index:item._lessonIndex,title:String(item[0]).slice(0,120)});}
+   }else{counts.sansLien++;unlinked.push({question:qi,title:String(item[0]).slice(0,120)});}
+  });
+  var noQuestion=lessons.filter(function(l){return !l.questions;});
+  return {parcours:track||'général',classe:level,matiere:String(g&&g.n||g&&g.id||'Matière inconnue'),id:String(g&&g.id||''),lecons:lessons.length,exercices:x.length,questions:counts,leconsDetail:lessons,leconsSansQuestion:noQuestion.map(function(l){return l.title;}),leconsSansQCM:lessons.filter(function(l){return !l.qcm;}).map(function(l){return l.title;}),qualite:{doublons:duplicates,questionsMalFormees:malformed,qcmOptionsInvalides:badOptions,qcmIndexCorrectInvalide:badAnswer,ouvertesSansCorrection:openNoCorrection,liensInvalides:invalidLinks,questionsSansLecon:unlinked}};
+ }
+ function build(){
+  var rows=[];
+  function add(level,arr,track){if(Array.isArray(arr))arr.forEach(function(g){if(g&&typeof g==='object')rows.push(inspect(g,level,track));});}
+  var p=window.primaire||{};['CP','CE1','CE2','CM1','CM2'].forEach(function(k){add(k,p[k],'Primaire');});
+  add('6e',window.S6,'Collège');add('5e',window.S5,'Collège');add('4e',window.S4,'Collège');add('3e',window.S3,'Collège');
+  var ly=window.LYCEE||{};Object.keys(ly).forEach(function(k){add(k,ly[k],'Lycée général');});
+  var tech=window.classesTech||{};Object.keys(tech).forEach(function(k){add(k,tech[k],'Lycée technologique');});
+  var pro=window.classesPro||{};Object.keys(pro).forEach(function(k){add(k,pro[k],'Lycée professionnel');});
+  var t={groupes:rows.length,lecons:0,exercices:0,questions:0,qcm:0,ouvertes:0,leconsSansQuestion:0,leconsSansQCM:0,questionsSansLecon:0,liensInvalides:0,doublons:0,questionsMalFormees:0,optionsInvalides:0,reponsesInvalides:0,ouvertesSansCorrection:0};
+  rows.forEach(function(r){t.lecons+=r.lecons;t.exercices+=r.exercices;t.questions+=r.questions.total;t.qcm+=r.questions.qcm;t.ouvertes+=r.questions.ouvertes;t.leconsSansQuestion+=r.leconsSansQuestion.length;t.leconsSansQCM+=r.leconsSansQCM.length;t.questionsSansLecon+=r.qualite.questionsSansLecon.length;t.liensInvalides+=r.qualite.liensInvalides.length;t.doublons+=r.qualite.doublons.length;t.questionsMalFormees+=r.qualite.questionsMalFormees.length;t.optionsInvalides+=r.qualite.qcmOptionsInvalides.length;t.reponsesInvalides+=r.qualite.qcmIndexCorrectInvalide.length;t.ouvertesSansCorrection+=r.qualite.ouvertesSansCorrection.length;});
+  var byTrack={};rows.forEach(function(r){var k=r.parcours;byTrack[k]=byTrack[k]||{groupes:0,lecons:0,questions:0,leconsSansQuestion:0,doublons:0,liensInvalides:0};var b=byTrack[k];b.groupes++;b.lecons+=r.lecons;b.questions+=r.questions.total;b.leconsSansQuestion+=r.leconsSansQuestion.length;b.doublons+=r.qualite.doublons.length;b.liensInvalides+=r.qualite.liensInvalides.length;});
+  return {version:'62.55',mode:'audit statique en lecture seule',totaux:t,parcours:byTrack,catalogues:rows,note:'Les banques sont auditées après exécution des scripts de catalogue. Les questions générées dynamiquement à l’ouverture d’un quiz et leur affichage réel nécessitent un test de parcours dans un navigateur.'};
+ }
+ window.__mmpQuizCoverageAuditAll=build;
+ window.__mmpQuizCoverageAuditAllResult=build();
+ try{console.info('Mon Mini-Prof — audit transversal v62.55',window.__mmpQuizCoverageAuditAllResult.totaux,window.__mmpQuizCoverageAuditAllResult.parcours);}catch(e){}
+ try{if(window.location&&/[?&]auditQuizAll=1(?:&|$)/.test(window.location.search||''))window.setTimeout(function(){
+  var r=build();if(!document.body)return;var panel=document.createElement('section');panel.id='mmp-quiz-audit-all';panel.style.cssText='position:fixed;z-index:2147483000;inset:8px;background:#fff;color:#172033;border:2px solid #2563eb;border-radius:12px;padding:14px;overflow:auto;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 40px #0005';
+  var close=document.createElement('button');close.textContent='Fermer';close.onclick=function(){panel.remove();};panel.appendChild(close);
+  var h=document.createElement('h2');h.textContent='Audit complet des banques de quiz — v62.55';panel.appendChild(h);
+  var total=document.createElement('pre');total.textContent=JSON.stringify({totaux:r.totaux,parcours:r.parcours},null,2);total.style.cssText='white-space:pre-wrap;background:#eef2ff;padding:10px;border-radius:8px';panel.appendChild(total);
+  r.catalogues.forEach(function(g){var d=document.createElement('details');var s=document.createElement('summary');s.textContent=g.parcours+' · '+g.classe+' · '+g.matiere+' — '+g.lecons+' leçons / '+g.questions.total+' questions';d.appendChild(s);var p=document.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;padding:8px';p.textContent='Leçons sans question : '+g.leconsSansQuestion.join(' ; ')+'\nQuestions non rattachées : '+g.qualite.questionsSansLecon.length+'\nLiens invalides : '+g.qualite.liensInvalides.length+'\nDoublons : '+g.qualite.doublons.length+'\nOptions invalides : '+g.qualite.qcmOptionsInvalides.length+'\nIndex de réponse invalides : '+g.qualite.qcmIndexCorrectInvalide.length;d.appendChild(p);panel.appendChild(d);});document.body.appendChild(panel);
+ },1500);}catch(e){}
+})();
+
+</script>
+
+<script>
+/* v62.56 — correction ciblée des options de quiz du primaire.
+   CE1 français : trois propositions réellement distinctes ; CE2 français :
+   les homophones a/à/as restent distingués par leur accent et leur graphie.
+   Le contrôle transversal est recalculé après correction. */
+(function(){
+ 'use strict';
+ var bank=(window.primaire&&window.primaire.CE1||[]).find(function(g){return g&&g.id==='prim_CE1_fr';});
+ if(bank&&Array.isArray(bank.q)&&bank.q[1]&&Array.isArray(bank.q[1][1])){
+  bank.q[1][1]=['Les chat dort.','Le chat dort.','Le chat dor.'];
+  bank.q[1][2]=1;
+  bank.q[1][3]='Une phrase commence par une majuscule et se termine par un signe de ponctuation. Le sujet et le verbe doivent aussi être correctement accordés.';
+  bank.q[1]._source='correction-options-ce1-v6256';
+ }
+ if(typeof window.__mmpQuizCoverageAuditAll==='function'){
+  window.__mmpQuizCoverageAuditAllResult=window.__mmpQuizCoverageAuditAll();
+ }
+})();
+
+/* v62.57 — consolidation pédagogique des quiz CM1 et CM2.
+   CM1 : aucun exercice de quiz à réponse libre ; chaque leçon dispose d'un QCM.
+   CM2 : conversion des anciennes questions ouvertes génériques en QCM courts,
+   contextualisés et rattachés explicitement à chaque leçon. */
+(function(){
+ 'use strict';
+ var P=window.primaire||{};
+ function group(level,id){return (P[level]||[]).find(function(g){return g&&g.id==='prim_'+level+'_'+id;});}
+ function q(prompt,opts,correct,feedback,index){var a=[prompt,opts,correct,feedback];a._lessonIndex=index;a._type='qcm';a._source='banque-qcm-cm1-cm2-v6257';return a;}
+ function apply(level,id,items,replace){var g=group(level,id);if(!g||!Array.isArray(g.f))return;
+  if(!Array.isArray(g.q))g.q=[];
+  if(replace)g.q=[];
+  else g.q=g.q.filter(function(x){return x&&x._type!=='ouverte';});
+  var covered=Object.create(null);g.q.forEach(function(x){if(x&&Number.isInteger(x._lessonIndex)&&x._lessonIndex>=0&&x._lessonIndex<g.f.length)covered[x._lessonIndex]=true;});
+  items.forEach(function(x){if(x[4]<0||x[4]>=g.f.length||covered[x[4]])return;g.q.push(q(x[0],x[1],x[2],x[3],x[4]));covered[x[4]]=true;});
+ }
+ // CM1 : on complète uniquement les leçons sans QCM ; les QCM déjà valides sont conservés.
+ apply('CM1','maths',[
+  ['Quelle fraction est équivalente à 3/4 ?', ['6/8','3/8','4/3'],0,'On multiplie le numérateur et le dénominateur par 2 : 3/4 = 6/8.',3],
+  ['Une figure a un périmètre de 24 cm. Que mesure ce nombre ?', ['La longueur de son contour','La mesure de sa surface','La hauteur de la figure'],0,'Le périmètre mesure la longueur totale du contour.',4]
+ ],false);
+ apply('CM1','fr',[
+  ['Dans « Demain, nous visiterons le musée », quel temps est utilisé ?', ['Le futur simple','L’imparfait','Le présent'],0,'Visiterons est au futur simple : il annonce une action à venir.',3],
+  ['Dans « Le petit chien noir court », quels mots enrichissent le nom « chien » ?', ['petit et noir','court et le','chien et court'],0,'Petit et noir sont des adjectifs qui précisent le nom chien.',4]
+ ],false);
+ apply('CM1','sciences',[
+  ['Dans un circuit en série, que se passe-t-il si on ouvre l’interrupteur ?', ['Le courant ne circule plus et la lampe s’éteint','La lampe brille davantage','La pile produit plus de lumière'],0,'Un circuit ouvert ne permet plus au courant de circuler.',3],
+  ['Dans une chaîne alimentaire, que représente une flèche ?', ['Le transfert de matière et d’énergie vers celui qui mange','Le déplacement obligatoire des animaux','La taille des êtres vivants'],0,'La flèche va de l’être vivant mangé vers celui qui le consomme.',4],
+  ['Avec quel instrument mesure-t-on une masse ?', ['Une balance','Un thermomètre','Un chronomètre'],0,'Une balance mesure la masse ; le thermomètre mesure la température.',5],
+  ['Quel être vivant est généralement producteur dans une chaîne alimentaire ?', ['Une plante verte','Un renard','Un champignon décomposeur'],0,'Une plante verte produit sa matière organique grâce à la lumière.',6]
+ ],false);
+ apply('CM1','hg',[
+  ['Quel événement marque traditionnellement le début des Temps modernes en Europe ?', ['La prise de Constantinople en 1453 ou les voyages de la fin du XVe siècle','La construction des premières pyramides','La Révolution française de 1789'],0,'Les historiens situent le début des Temps modernes autour du XVe siècle.',3],
+  ['Quel rôle jouait principalement un seigneur dans la société médiévale ?', ['Il détenait des terres et exerçait des pouvoirs locaux','Il était élu président de la République','Il dirigeait une usine moderne'],0,'Le seigneur contrôlait un territoire et percevait notamment des redevances.',4],
+  ['Quel roi renforce fortement le pouvoir royal et fait construire Versailles comme centre de la cour ?', ['Louis XIV','François Ier','Henri IV'],0,'Louis XIV fait de Versailles le centre de la monarchie de cour.',5],
+  ['Pourquoi les habitudes alimentaires diffèrent-elles selon les régions du monde ?', ['Le climat, les ressources et les cultures influencent les aliments consommés','Tous les territoires produisent exactement les mêmes aliments','Les habitudes ne dépendent que de la taille des villes'],0,'Les ressources locales, les conditions naturelles et les traditions influencent l’alimentation.',6],
+  ['Pourquoi une ville attire-t-elle des habitants et des activités ?', ['Elle concentre des logements, des emplois, des services et des transports','Elle ne possède aucun équipement','Elle interdit les échanges avec les autres territoires'],0,'Les villes concentrent des fonctions et des services qui attirent habitants et activités.',7]
+ ],false);
+ apply('CM1','anglais',[
+  ['Quelle phrase décrit une habitude ?', ['I usually walk to school.','I walked yesterday.','I am going to walk tomorrow.'],0,'Usually indique une habitude ; le présent simple est utilisé.',3],
+  ['Que signifie « bigger than » ?', ['Plus grand que','Aussi petit que','Le plus grand'],0,'Bigger than sert à comparer deux éléments : plus grand que.',4],
+  ['Complète : « Yesterday, we … football. »', ['played','play','plays'],0,'Yesterday situe l’action dans le passé : on emploie le prétérit played.',5]
+ ],false);
+ apply('CM1','emc',[
+  ['Quel principe républicain garantit les mêmes droits à toutes les personnes ?', ['L’égalité','La compétition','Le privilège'],0,'L’égalité signifie que les mêmes droits fondamentaux s’appliquent à toutes et tous.',3],
+  ['Quelle attitude aide à vérifier une affirmation pendant un débat ?', ['Chercher des faits et des sources fiables','Répéter une rumeur','Confondre son avis avec une preuve'],0,'Un argument solide s’appuie sur des faits vérifiables et des sources.',4],
+  ['Que faire si un élève est régulièrement humilié ou mis à l’écart ?', ['En parler à un adulte de confiance et demander de l’aide','Garder le silence quoi qu’il arrive','Partager les moqueries'],0,'Il faut signaler la situation à un adulte afin de protéger l’élève et faire cesser le harcèlement.',5]
+ ],false);
+ apply('CM1','eps',[
+  ['Dans un jeu collectif, pourquoi écarter les joueurs sur le terrain ?', ['Pour créer des espaces et faciliter les passes','Pour empêcher les partenaires de recevoir le ballon','Pour rester tous regroupés au même endroit'],0,'Écarter le jeu peut étirer la défense et ouvrir des espaces de progression.',0],
+  ['Quel indicateur permet de suivre ses progrès en endurance ?', ['La durée d’un effort réalisé à allure régulière','La couleur de ses chaussures','Le nombre de spectateurs'],0,'Comparer la durée ou la distance à effort comparable permet de suivre ses progrès.',1]
+ ],true);
+ apply('CM1','arts',[
+  ['Pour interpréter une œuvre, sur quoi faut-il s’appuyer ?', ['Sur des éléments visibles ou audibles que l’on peut décrire','Uniquement sur une impression sans explication','Sur le prix supposé de l’œuvre'],0,'Décrire les formes, couleurs, sons ou matériaux permet de justifier une interprétation.',0],
+  ['Dans une création musicale, qu’est-ce qu’un ostinato ?', ['Un motif rythmique ou mélodique répété','Un son joué une seule fois','Un instrument obligatoirement très grave'],0,'Un ostinato est un motif répété qui structure la musique.',1]
+ ],true);
+ // CM2 : les questions ouvertes génériques sont remplacées par des QCM courts et vérifiables.
+ apply('CM2','maths',[
+  ['Calcule 3,75 + 2,8.', ['6,55','5,55','6,35'],0,'On aligne les virgules : 3,75 + 2,80 = 6,55.',0],
+  ['5 objets coûtent 15 €. Quel est le prix de 8 objets au même tarif ?', ['24 €','20 €','30 €'],0,'Un objet coûte 15 ÷ 5 = 3 €. Donc 8 × 3 = 24 €.',1],
+  ['Quel est le volume d’un pavé droit de 5 cm, 2 cm et 3 cm ?', ['30 cm³','10 cm³','30 unités de surface (cm²)'],0,'Le volume vaut longueur × largeur × hauteur : 5 × 2 × 3 = 30 cm³.',2],
+  ['Calcule 8,4 + 2,65.', ['11,05','10,69','11,5'],0,'On écrit 8,40 + 2,65 = 11,05.',3],
+  ['4 kg de pommes coûtent 12 €. Combien coûtent 7 kg au même prix au kilo ?', ['21 €','19 €','28 €'],0,'Le prix au kilo est 12 ÷ 4 = 3 €. Pour 7 kg : 7 × 3 = 21 €.',4]
+ ],true);
+ apply('CM2','fr',[
+  ['Pourquoi cite-t-on un passage précis pour interpréter un texte ?', ['Pour justifier son interprétation avec des indices du texte','Pour remplacer toute explication','Pour recopier le texte sans le comprendre'],0,'Une citation apporte une preuve précise qui soutient l’interprétation.',0],
+  ['Choisis la phrase correctement accordée.', ['Les oiseaux du jardin chantent.','Les oiseaux du jardin chante.','Les oiseau du jardin chantent.'],0,'Le sujet oiseaux est au pluriel : le verbe prend -ent.',1],
+  ['Quel connecteur introduit le plus souvent une cause ?', ['Parce que','Cependant','Enfin'],0,'Parce que introduit une cause ou une explication.',2],
+  ['Dans « Il pleut et le vent souffle », combien y a-t-il de propositions ?', ['Deux','Une seule','Trois'],0,'Il y a deux verbes conjugués, donc deux propositions coordonnées par et.',3],
+  ['Quelle phrase respecte les accords au pluriel ?', ['Les enfants jouent dans les grands jardins.','Les enfant joue dans les grand jardin.','Les enfants joue dans les grands jardin.'],0,'Enfants et jardins sont au pluriel ; le verbe joue devient jouent et grand devient grands.',4]
+ ],true);
+ apply('CM2','sciences',[
+  ['Quel matériau convient pour fabriquer une vitre transparente ?', ['Le verre','Le carton','Le bois brut'],0,'Le verre laisse passer la lumière et permet de voir à travers.',0],
+  ['Quel geste économise directement l’eau ?', ['Fermer le robinet pendant le brossage des dents','Laisser couler l’eau inutilement','Rincer chaque objet très longtemps'],0,'Fermer le robinet évite de gaspiller de l’eau potable.',1],
+  ['Quelle relation existe entre une abeille et une fleur lors de la pollinisation ?', ['L’abeille prélève du nectar et transporte du pollen','La fleur chasse toutes les abeilles','L’abeille transforme la fleur en pierre'],0,'En visitant les fleurs, l’abeille peut transporter le pollen et contribuer à la reproduction des plantes.',2],
+  ['Une lampe allumée transforme principalement l’énergie électrique en…', ['Énergie lumineuse et énergie thermique','Énergie sonore uniquement','Énergie chimique uniquement'],0,'Une lampe produit de la lumière et dégage aussi de la chaleur.',3],
+  ['Quelle action réduit les déchets à l’école ?', ['Utiliser une gourde réutilisable','Prendre un gobelet jetable à chaque pause','Jeter les feuilles encore utilisables'],0,'Un objet réutilisable évite de produire des déchets à usage unique.',4],
+  ['Comment appelle-t-on le passage de l’eau liquide à la vapeur ?', ['La vaporisation','La solidification','La condensation'],0,'La vaporisation est le passage de l’état liquide à l’état gazeux.',5]
+ ],true);
+ apply('CM2','hg',[
+  ['À quel siècle appartient l’année 2020 ?', ['Au XXIe siècle','Au XXe siècle','Au XIXe siècle'],0,'Les années 2001 à 2100 appartiennent au XXIe siècle.',0],
+  ['Quel service trouve-t-on fréquemment dans une ville ?', ['Une bibliothèque municipale','Une exploitation agricole isolée uniquement','Aucun service public'],0,'Les villes concentrent de nombreux services, comme les bibliothèques et les écoles.',1],
+  ['À quoi sert la légende d’une carte ?', ['À expliquer les couleurs et les symboles','À donner la date de naissance du cartographe','À raconter une histoire fictive'],0,'La légende permet de comprendre les figurés utilisés sur la carte.',2],
+  ['Quel texte adopté en 1789 affirme des droits fondamentaux ?', ['La Déclaration des droits de l’homme et du citoyen','Le traité de Rome','La Constitution de 1958'],0,'La Déclaration de 1789 affirme notamment la liberté et l’égalité en droits.',3],
+  ['Quel effet environnemental peut avoir le transport de marchandises sur de longues distances ?', ['Des émissions de gaz à effet de serre','La disparition de toute consommation d’énergie','La production automatique d’eau potable'],0,'Les transports utilisant des carburants émettent notamment des gaz à effet de serre.',4],
+  ['Pourquoi un port favorise-t-il les échanges entre territoires ?', ['Il permet le chargement et le transport de marchandises par bateau','Il empêche les marchandises de circuler','Il sert uniquement aux déplacements à pied'],0,'Les ports relient les territoires aux routes maritimes et facilitent le commerce.',5]
+ ],true);
+ apply('CM2','anglais',[
+  ['Comment dit-on « J’aime la musique » en anglais ?', ['I like music.','I am music.','I likes music.'],0,'I like music signifie « J’aime la musique ».',0],
+  ['Que signifie « a big house » ?', ['Une grande maison','Une petite maison','Une maison bleue'],0,'Big signifie grand ou grande.',1],
+  ['Complète : « He … apples. »', ['likes','like','liking'],0,'À la troisième personne du singulier, le présent simple prend -s : he likes.',2],
+  ['Comment traduire « Nous allons visiter un musée demain » ?', ['We are going to visit a museum tomorrow.','We visited a museum yesterday.','We visit a museum every day.'],0,'Be going to exprime ici un projet futur ; tomorrow signifie demain.',3],
+  ['Dans « The library is closed on Sunday », quel jour est cité ?', ['Sunday','Monday','Saturday'],0,'Sunday signifie dimanche.',4],
+  ['Dans « Yesterday, I played », quel mot indique le passé ?', ['Yesterday','I','Played est un nom'],0,'Yesterday signifie hier et situe l’action dans le passé.',5]
+ ],true);
+ apply('CM2','emc',[
+  ['Lequel est un droit de l’enfant ?', ['Le droit à l’éducation','Le droit d’exclure les autres','Le droit de ne respecter aucune règle'],0,'La Convention internationale des droits de l’enfant reconnaît notamment le droit à l’éducation.',0],
+  ['Que garantit le principe d’égalité ?', ['Les mêmes droits fondamentaux et la même dignité','Des droits selon l’apparence','Des privilèges réservés à quelques personnes'],0,'L’égalité protège les droits de chacun sans discrimination.',1],
+  ['Que faire lors d’un désaccord entre élèves ?', ['Écouter les points de vue et chercher une solution','Insulter l’autre personne','Empêcher l’autre de parler'],0,'L’écoute et la recherche d’arguments facilitent la résolution pacifique d’un désaccord.',2],
+  ['Quelle est la devise de la République française ?', ['Liberté, Égalité, Fraternité','Travail, Force, Richesse','Ordre, Silence, Obéissance'],0,'La devise républicaine est Liberté, Égalité, Fraternité.',3],
+  ['Que faut-il vérifier avant de partager une information ?', ['La source, la date et sa confirmation par d’autres sources fiables','Uniquement le nombre de partages','Seulement la couleur du site'],0,'Vérifier l’origine, la date et recouper l’information aide à éviter de diffuser une fausse nouvelle.',4],
+  ['Quelle différence distingue un fait d’une opinion ?', ['Un fait peut être vérifié ; une opinion exprime un point de vue','Un fait est toujours une émotion','Une opinion est toujours une preuve'],0,'Un fait est vérifiable ; une opinion traduit un jugement ou un point de vue.',5]
+ ],true);
+ apply('CM2','eps',[
+  ['Quel indicateur peut mesurer un progrès en endurance ?', ['La durée d’un effort à allure régulière','La marque du maillot','Le nombre de spectateurs'],0,'La durée ou la distance parcourue dans des conditions comparables permet de suivre les progrès.',0],
+  ['Pourquoi respecter les règles d’une rencontre sportive ?', ['Pour garantir l’équité, la sécurité et le jeu collectif','Pour empêcher les autres de participer','Pour modifier le score sans accord'],0,'Les règles rendent la rencontre équitable et plus sûre pour tous.',1]
+ ],true);
+ apply('CM2','arts',[
+  ['Quel élément aide à replacer une œuvre dans son contexte ?', ['Sa date, son auteur et les circonstances de sa création','Uniquement sa taille','Le prix supposé de ses matériaux'],0,'La date, l’auteur, le sujet et les matériaux éclairent le contexte de création.',0],
+  ['Pourquoi présenter les étapes de sa démarche artistique ?', ['Pour expliquer les choix, essais et améliorations réalisés','Pour cacher les étapes de création','Pour éviter de décrire son travail'],0,'Présenter la démarche montre comment les choix et les essais ont construit la production finale.',1]
+ ],true);
+ window.__mmpQuizCM1CM2v6257={version:'62.57',cm1:true,cm2:true};
+})();
+// Rétablit aussi la cohérence du QCM CE1 français touché par la correction précédente :
+// la question porte bien sur le pluriel de « journal ».
+(function(){
+ var g=(window.primaire&&window.primaire.CE1||[]).find(function(x){return x&&x.id==='prim_CE1_fr';});
+ if(g&&g.q&&g.q[1]&&String(g.q[1][0]||'').indexOf('pluriel de')!==-1){g.q[1][1]=['des journaux','des journals','des journal'];g.q[1][2]=0;g.q[1][3]='Le pluriel de journal est journaux.';g.q[1]._source='restauration-coherence-ce1-v6257';}
+ if(typeof window.__mmpQuizCoverageAuditAll==='function')window.__mmpQuizCoverageAuditAllResult=window.__mmpQuizCoverageAuditAll();
+})();
+
 </script>
