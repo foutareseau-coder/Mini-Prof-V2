@@ -3740,7 +3740,7 @@ async function envoyerIA(){
   ajouterMessageIA("user",messageAffiche);
   champ.value="";
 
-  var res=await fetch("https://mon-mini-prof-api.dieriwolo2.workers.dev/",{
+  var res=await fetch("https://mon-mini-prof-api-v6-test.dieriwolo2.workers.dev/",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({
@@ -3809,7 +3809,7 @@ async function evaluerReponseEntrainement(bouton){
   'CONSEIL : une action précise pour progresser.'
  ].join(String.fromCharCode(10));
  try{
-  var res=await fetch('https://mon-mini-prof-api.dieriwolo2.workers.dev/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,niveau:niveau,history:[]})});
+  var res=await fetch('https://mon-mini-prof-api-v6-test.dieriwolo2.workers.dev/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,niveau:niveau,history:[]})});
   var data=await res.json();if(!res.ok)throw new Error(data.error||data.message||'Le service de correction est indisponible.');
   var retour=String(data.reply||data.answer||'');
   var match=retour.match(/NOTE\s*:\s*(20|1?\d)\s*\/\s*20/i);
@@ -4768,7 +4768,7 @@ function ask(){
     'Réponds uniquement avec un objet JSON valide, sans Markdown ni texte autour, sous cette forme exacte : {"correct":true,"feedback":"Explication courte et pédagogique"} ou {"correct":false,"feedback":"Explique précisément ce qui est juste et ce qui manque ou doit être corrigé"}. La valeur correct doit être un booléen.'
    ].join('\n');
    try{
-    var res=await fetch('https://mon-mini-prof-api.dieriwolo2.workers.dev/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,niveau:niveau,history:[]})});
+    var res=await fetch('https://mon-mini-prof-api-v6-test.dieriwolo2.workers.dev/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,niveau:niveau,history:[]})});
     var data=await res.json();
     if(!res.ok)throw new Error(data.error||data.message||'Le service de correction est indisponible.');
     var retour=String(data.reply||data.answer||'').trim();
