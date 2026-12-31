@@ -15653,7 +15653,7 @@ html body #app#app .mmp-vx-bar [aria-pressed="true"]{background:#ffe27a;border-c
 #mmp-vx-regl .p{background:#1558b8;border-color:#1558b8;color:#fff;font-weight:700}#mmp-vx-regl label{display:block;margin-top:8px;font-weight:700}#mmp-vx-regl h2{margin:0 0 6px;font-size:21px}#mmp-vx-regl input{width:22px;height:22px;vertical-align:middle}
 @media(max-width:700px){.sbtn>.mmp-vx-s{display:none}html body #app#app .mmp-vx-bar button{flex:1 1 44%}html body #app#app .mmp-vx-bar .mmp-vx-go{flex-basis:100%}}
 </style>
-<style>.mmp-modele .mmp-etape b:first-child{display:block;color:#1558b8}.mmp-img{margin:8px 0 16px}.mmp-img div{font-size:34px;line-height:1.35;letter-spacing:4px}.mmp-img s{opacity:.3}</style>
+<style>.mmp-modele .mmp-etape b:first-child{color:#1558b8}.mmp-img{margin:8px 0 16px}.mmp-img div{font-size:34px;line-height:1.35;letter-spacing:4px}.mmp-img s{opacity:.3}</style>
 <script id="mmp-modele-primaire-v77">
 (function(){
 function ligne(txt,icones){return '<p>'+txt+'</p><div aria-hidden="true">'+icones+'</div>'}
@@ -15671,7 +15671,7 @@ function modeler(a){
  var c=h(/Je comprends/);
  if(c){c.textContent='🔎 Je vais t’aider à comprendre étape par étape';
   var n=c.nextElementSibling,k=0;
-  while(n&&n.tagName!=='H4'){if(n.tagName==='P'){n.classList.add('mmp-etape');var e=document.createElement('b');e.textContent='Étape '+(++k)+' : ';n.prepend(e)}n=n.nextElementSibling}}
+  while(n&&n.tagName!=='H4'){if(n.tagName==='P'){n.classList.add('mmp-etape');if(!n.textContent.replace(/Étape\s*\d+\s*:?/gi,'').trim()){n.hidden=true}else{var w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),z;while((z=w.nextNode())){z.data=z.data.replace(/^(\s*Étape\s*\d+\s*[:.\-–]?\s*)+/i,'');if(z.data.trim())break}var e=document.createElement('b');e.textContent='Étape '+(++k)+' : ';n.prepend(e)}}n=n.nextElementSibling}}
  var f=a.querySelector(':scope>figure,:scope>.mmp-illu'),as=h(/astuce/);
  if(f&&as){var t=document.createElement('h4');t.textContent='🖼️ Regarde l’image';var q=f.nextElementSibling;a.insertBefore(t,as);a.insertBefore(f,as);if(q&&q.tagName==='SMALL')a.insertBefore(q,as)}
  var ex=h(/À toi/);if(ex)ex.textContent='📝 À toi de jouer : essaie de faire seul cet exercice';
@@ -15776,7 +15776,9 @@ function note(v,l){var n=v.name,g=v.lang.replace('_','-').toLowerCase(),s=0;
  if(/natural|neural|premium|enhanced|améliorée|siri/i.test(n))s+=40;if(/google/i.test(n))s+=25;
  if(/denise|vivienne|hortense|julie|audrey|aurélie|aurelie|marie|thomas|henri|sonia|libby|kate|serena|daniel/i.test(n))s+=15;
  if(/eloise|multilingual/i.test(n))s-=8;if(MAL.test(n))s-=80;return s}
-function voix(l){var V=liste(l).slice().sort(function(a,b){return note(b,l)-note(a,l)});
+var H=/\b(thomas|henri|paul|nicolas|alain|claude|j[ée]r[ôo]me|maurice|yves|antoine|jean|r[ée]my|daniel|jacques|male)\b|-x-fr[bd]\b/i;
+function homme(v){return H.test(v.name)||H.test(v.voiceURI||'')}
+function voix(l){if(l==='fr'&&R.genre==='h'){var M=liste('fr').concat(liste('fra')).filter(homme).sort(function(a,b){return note(b,l)-note(a,l)});if(M.length)return M.filter(function(v){return v.voiceURI===R.voix})[0]||M[0]}var V=liste(l).slice().sort(function(a,b){return note(b,l)-note(a,l)});
  if(l==='fr'&&R.voix){var c=V.filter(function(v){return v.voiceURI===R.voix})[0];if(c)return c}return V[0]||null}
 function nomVoix(v){var n=v.name.replace(/Microsoft |Online |\(Natural\)|Google /g,'').replace(/ - .*/,'').trim();
  var f=/denise|vivienne|hortense|julie|audrey|aur[ée]lie|marie|am[ée]lie|caroline|sylvie|eloise|brigitte|c[ée]leste|coralie|jacqueline|jos[ée]phine|yvette|fran[çc]ais/i.test(n),h=/henri|paul|thomas|r[ée]my|nicolas|alain|claude|j[ée]r[ôo]me|maurice|yves|antoine|jean/i.test(n);
@@ -15812,7 +15814,7 @@ function lire(file,bouton,fin){
   var q=Q[i++];if(q.p.el&&!q.p.el.isConnected){stop();return}
   var u=new SpeechSynthesisUtterance(q.t),v=voix(q.l)||(q.l==='en'?voix('fr'):null);
   u.lang=v?v.lang.replace('_','-'):(q.l==='en'?'en-GB':'fr-FR');if(v)u.voice=v;
-  var a=allure(q);u.rate=a[0];u.pitch=a[1];u.volume=1;
+  var a=allure(q);u.rate=a[0];u.pitch=a[1];if(R.genre==='h'&&q.l==='fr'&&!(v&&homme(v)))u.pitch=a[1]*.6;u.volume=1;
   var fait=false;function ok(){if(fait)return;fait=true;clearTimeout(g);if(moi===jeton)setTimeout(suite,(q.pause+a[2])*(R.lent?1.5:1))}
   u.onend=ok;u.onerror=function(e){if(moi!==jeton)return;if(e.error==='not-allowed'){stop();return}ok()};
   var g=setTimeout(function(){if(moi===jeton&&!fait){SY.cancel();ok()}},6000+q.t.length*(R.lent?230:180));
@@ -15840,7 +15842,9 @@ function barre(titre,faire){
  var d=document.createElement('div');d.className='mmp-vx-bar';d.setAttribute('role','group');d.setAttribute('aria-label','Assistant vocal');
  var g=bouton('mmp-vx-go','🔊 '+titre,function(b){if(b.classList.contains('on')){stop();return}lire(faire(),b)});g.dataset.s='⏹ Arrêter';
  var l=bouton('','🐢 Lentement',function(b){R.lent=!R.lent;garde();b.setAttribute('aria-pressed',String(R.lent))});l.setAttribute('aria-pressed',String(R.lent));
- d.append(g,l,bouton('','⚙️ Voix',reglages));return d}
+ var nom=function(){return R.genre==='h'?'👨 Voix d’homme':'👩 Voix habituelle'};
+ var m=bouton('mmp-vx-genre',nom(),function(){stop();R.genre=R.genre==='h'?'':'h';garde();$('.mmp-vx-genre').forEach(function(b){b.textContent=nom();b.setAttribute('aria-pressed',String(R.genre==='h'))});lire([phrase('Bonjour ! Je vais lire avec toi.')])});m.setAttribute('aria-pressed',String(R.genre==='h'));
+ d.append(g,l,m,bouton('','⚙️ Voix',reglages));return d}
 function phrase(t,o){return Object.assign({t:t,dit:t},o||{})}
 
 /* choix d'un QCM : dire ce qui se voit mais ne s'entend pas */
