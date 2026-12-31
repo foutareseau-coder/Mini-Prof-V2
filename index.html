@@ -15137,11 +15137,52 @@ window.mmpDessins=(window.mmpDessins||[]).concat((window.S5||[]).filter(function
  function norme(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/<[^>]*>/g," ").replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();}
  function code(t){t=String(t).trim().replace(/\s+/g," ");var a=5381,b=52711;for(var i=0;i<t.length;i++){var k=t.charCodeAt(i);a=(a*33^k)>>>0;b=(b*31+k)>>>0;}return a.toString(36)+b.toString(36);}
  function base(s){return String(window.profilEleve&&profilEleve.classe||"niveau-inconnu")+"::"+s.id;}
- function cle(s){return base(s)+"::entrainement";}
+ function chapitre(s){var g=window.mmpChapitreQuiz&&mmpChapitreQuiz(s);if(g)return g;var k=null;try{k=localStorage.getItem('mmpLeconQuiz:'+((window.profilEleve&&profilEleve.classe)||'')+':'+s.id);}catch(e){}k=Number(k)||0;return {titre:(s.f[k]||[''])[0],lecons:[k]};}
+ function cle(s){return base(s)+"::entrainement::"+chapitre(s).titre;}
+ /* Calculs supplémentaires, toujours les mêmes identifiants, pour les leçons de maths du primaire. */
+ function calculs(s,i){
+  var m=s.id.match(/^prim_(CP|CE1|CE2|CM1|CM2)_maths$/);if(!m||!s.f[i])return [];
+  var t=norme(s.f[i][0]),max={CP:10,CE1:50,CE2:500,CM1:1000,CM2:5000}[m[1]],ops=[],r=[];
+  if(/addition|ajouter|somme/.test(t))ops.push('+');
+  if(/soustra|enlever|difference/.test(t))ops.push('−');
+  if(/multipli|table/.test(t))ops.push('×');
+  if(/compar|ranger/.test(t))ops.push('?');
+  ops.forEach(function(op){for(var k=0;k<40;k++){
+   var a=1+(k*37+11)%max,b=1+(k*53+7)%max,q,bon,faux;
+   if(op==='×'){a=2+k%9;b=2+Math.floor(k/9)%9;}
+   if(op==='−'&&a<b){var z=a;a=b;b=z;}
+   if(op==='?'){if(a===b)b++;q='Quel est le plus grand nombre : '+a+' ou '+b+' ?';bon=Math.max(a,b);faux=[Math.min(a,b),'Ils sont égaux'];}
+   else{bon=op==='+'?a+b:op==='−'?a-b:a*b;q='Calcule : '+a+' '+op+' '+b;faux=[bon+1,bon>1?bon-1:bon+2];}
+   r.push({id:code(q),q:[q,[String(bon),String(faux[0]),String(faux[1])],0,op==='?'?bon+' est le plus grand.':a+' '+op+' '+b+' = '+bon+'.']});
+  }});
+  return r;
+ }
+ /* Phrases à trous tirées du texte des leçons, pour toutes les classes et matières. */
+ var VIDES=/^(toujours|souvent|exemple|ensuite|plusieurs|comment|pendant|lorsque|quelque|quelques|chaque|certains|certaines|aussi|avant|après|entre|comme|leçon|petite|histoire|astuce|correction)$/i;
+ function texte(v){if(typeof v==='string')return v+'\n';if(v&&typeof v==='object')return Object.keys(v).map(function(k){return texte(v[k]);}).join('');return '';}
+ function phrases(l){var d=document.createElement('div'),vu={};d.innerHTML=texte(l&&l.slice(1)).replace(/<svg[\s\S]*?<\/svg>|<(style|script|summary|h\d)[\s\S]*?<\/\1>/g,' ').replace(/<\/(p|li|div|td)>|<br\s*\/?>/g,'\n');
+  return (d.textContent.match(/[^.!?\n]+[.!]/g)||[]).map(function(p){return p.trim();}).filter(function(p){if(p.length<30||p.length>190||vu[p]||/[<>{}\\=_]/.test(p))return false;return vu[p]=1;});}
+ function mots(p){return (p.match(/[A-Za-zÀ-ÿŒœ-]{5,}/g)||[]).filter(function(m){return !VIDES.test(m)&&m.charAt(0)!=='-';});}
+ var cache=new WeakMap();
+ function trous(s,i){
+  var c=cache.get(s);if(!c){c={p:s.f.map(phrases)};c.m=[];var vu={};c.p.forEach(function(a){a.forEach(function(p){mots(p).forEach(function(m){var k=m.toLowerCase();if(!vu[k]){vu[k]=1;c.m.push(k);}});});});cache.set(s,c);}
+  var r=[];(c.p[i]||[]).forEach(function(p){
+   mots(p).slice().sort(function(a,b){return b.length-a.length;}).slice(0,2).forEach(function(m){
+    var k=m.toLowerCase(),h=parseInt(code(p+m).slice(0,6),36),bas=p.toLowerCase();
+    var cand=c.m.filter(function(x){return bas.indexOf(x)<0&&x.slice(-1)===k.slice(-1);}).sort(function(a,b){return Math.abs(a.length-k.length)-Math.abs(b.length-k.length);}).slice(0,12);
+    if(cand.length<2)return;
+    var a=cand[h%cand.length],b=cand[(h+1)%cand.length],q='Complète la phrase de la leçon : « '+p.replace(m,'……')+' »';
+    if(m!==k){a=a.charAt(0).toUpperCase()+a.slice(1);b=b.charAt(0).toUpperCase()+b.slice(1);}
+    r.push({id:code(q),q:[q,[m,a,b],0,'La leçon dit : '+p]});
+   });
+  });return r;
+ }
  function banque(s){
-  var vus=Object.create(null),ecrits=[],qcm=[];
-  (s.x||[]).forEach(function(e){if(!Array.isArray(e)||!e[0])return;var c=code(e[0]);if(!vus[c]){vus[c]=1;ecrits.push({id:c,x:e});}});
-  (s.q||[]).forEach(function(q){if(!q||q._type==="ouverte"||q._type==="open"||q._lessonIndex===-1||!Array.isArray(q[1])||q[1].length<2||!(q[2]>=0&&q[2]<q[1].length))return;var c=code(q[0]);if(!vus[c]){vus[c]=1;qcm.push({id:c,q:q});}});
+  var vus=Object.create(null),ecrits=[],qcm=[],ch=chapitre(s).lecons;
+  function lecon(e,i){var j=s.f.findIndex(function(l){return JSON.stringify(l).indexOf(String(e[0]))>=0;});return j>=0?j:(i<s.f.length?i:-1);}
+  (s.x||[]).forEach(function(e,i){if(!Array.isArray(e)||!e[0]||ch.indexOf(lecon(e,i))<0)return;var c=code(e[0]);if(!vus[c]){vus[c]=1;ecrits.push({id:c,x:e});}});
+  (s.q||[]).forEach(function(q){if(!q||ch.indexOf(q._lessonIndex)<0||q._type==="ouverte"||q._type==="open"||q._lessonIndex===-1||!Array.isArray(q[1])||q[1].length<2||!(q[2]>=0&&q[2]<q[1].length))return;var c=code(q[0]);if(!vus[c]){vus[c]=1;qcm.push({id:c,q:q});}});
+  ch.forEach(function(i){calculs(s,i).concat(trous(s,i)).forEach(function(e){if(!vus[e.id]){vus[e.id]=1;qcm.push(e);}});});
   return {ecrits:ecrits,qcm:qcm,tout:ecrits.concat(qcm)};
  }
  function vusAuQuiz(s){var o=Object.create(null),b=base(s);Object.keys(window.seen||{}).forEach(function(k){if((k!==b&&k.indexOf(b+"::")!==0)||k===cle(s)||!Array.isArray(seen[k]))return;seen[k].forEach(function(v){o[typeof v==="number"?norme(s.q[v]&&s.q[v][0]):v]=1;});});return o;}
@@ -15149,7 +15190,7 @@ window.mmpDessins=(window.mmpDessins||[]).concat((window.S5||[]).filter(function
  function garder(){try{window.save();}catch(e){}try{if(typeof scheduleCloudSave==="function")scheduleCloudSave();}catch(e){}}
  function liste(o,k){return Array.isArray(o[k])?o[k]:[];}
  function tirer(s,b,faits){
-  var libre=function(e){return faits.indexOf(e.id)<0;},quiz=vusAuQuiz(s),l=b.ecrits.filter(libre).slice(0,N);
+  var libre=function(e){return faits.indexOf(e.id)<0;},quiz=vusAuQuiz(s),l=melange(b.ecrits.filter(libre)).slice(0,2);
   if(l.length<N){var r=melange(b.qcm.filter(libre)),neuf=r.filter(function(e){return !quiz[norme(e.q[0])];}),deja=r.filter(function(e){return quiz[norme(e.q[0])];});l=l.concat(neuf.concat(deja).slice(0,N-l.length));}
   return l.map(function(e){return e.id;});
  }
@@ -15164,10 +15205,11 @@ window.mmpDessins=(window.mmpDessins||[]).concat((window.S5||[]).filter(function
   var reste=b.tout.filter(function(e){return faits.indexOf(e.id)<0&&cours.indexOf(e.id)<0;}).length;
   return {items:cours.map(function(c){return existe[c];}),reste:reste,reprise:reprise};
  }
+ window.mmpBanqueChapitre=function(s){return banque(s).tout.length;};
  window.train=function(s){
-  var d=seance(s);if(!d.items.length)return origTrain(s);
+  var d=seance(s);if(!d.items.length)return '<div class="card">Il n’y a pas encore d’entraînement pour ce chapitre.</div>';
   var ex=d.items.filter(function(e){return e.x;}),qs=d.items.filter(function(e){return e.q;}),n=0;
-  var h='<div class="card" data-ent-seance="1"><b>🎯 '+(d.reprise?'Suite de ta séance : encore '+d.items.length+' question'+(d.items.length>1?'s':''):'Séance de '+d.items.length+' question'+(d.items.length>1?'s':''))+'</b><p class="sub" style="margin-bottom:0">'+(d.reste?'Il reste '+d.reste+' autre'+(d.reste>1?'s':'')+' question'+(d.reste>1?'s':'')+' à découvrir dans cette matière.':'Ce sont les dernières questions nouvelles de cette matière.')+'</p></div>';
+  var h='<div class="card" data-ent-seance="1"><b>🎯 '+(d.reprise?'Suite de ta séance : encore '+d.items.length+' question'+(d.items.length>1?'s':''):'Séance de '+d.items.length+' question'+(d.items.length>1?'s':''))+'</b><p class="sub" style="margin-bottom:0">'+(d.reste?'Il reste '+d.reste+' autre'+(d.reste>1?'s':'')+' question'+(d.reste>1?'s':'')+' à découvrir dans ce chapitre.':'Ce sont les dernières questions nouvelles de ce chapitre.')+'</p></div>';
   if(ex.length)h+=origTrain({n:s.n,x:ex.map(function(e){return e.x;})}).replace(/<div class="card entrainement-verrouille"/g,function(m){return m+' data-ent-id="'+ex[n++].id+'"';});
   qs.forEach(function(e,i){
    h+='<div class="card mmp-ent-qcm" data-ent-id="'+e.id+'" data-ent-exp="'+esc(e.q[3])+'"><h3>Exercice '+(ex.length+i+1)+'</h3><p>'+esc(e.q[0])+'</p>'+melange(e.q[1].map(function(o,k){return {o:o,r:k===e.q[2]};})).map(function(o){return '<button type="button" class="opt" style="margin-bottom:8px" data-r="'+(o.r?1:0)+'" onclick="mmpRepondreEntrainement(this)">'+esc(o.o)+'</button>';}).join('')+'<div class="mmp-ent-retour" aria-live="polite"></div></div>';
@@ -15611,6 +15653,33 @@ html body #app#app .mmp-vx-bar [aria-pressed="true"]{background:#ffe27a;border-c
 #mmp-vx-regl .p{background:#1558b8;border-color:#1558b8;color:#fff;font-weight:700}#mmp-vx-regl label{display:block;margin-top:8px;font-weight:700}#mmp-vx-regl h2{margin:0 0 6px;font-size:21px}#mmp-vx-regl input{width:22px;height:22px;vertical-align:middle}
 @media(max-width:700px){.sbtn>.mmp-vx-s{display:none}html body #app#app .mmp-vx-bar button{flex:1 1 44%}html body #app#app .mmp-vx-bar .mmp-vx-go{flex-basis:100%}}
 </style>
+<style>.mmp-modele .mmp-etape b:first-child{display:block;color:#1558b8}.mmp-img{margin:8px 0 16px}.mmp-img div{font-size:34px;line-height:1.35;letter-spacing:4px}.mmp-img s{opacity:.3}</style>
+<script id="mmp-modele-primaire-v77">
+(function(){
+function ligne(txt,icones){return '<p>'+txt+'</p><div aria-hidden="true">'+icones+'</div>'}
+var B=function(n){return '🍬'.repeat(n)};
+var LOU='<h4>🧺 Commençons par une petite histoire</h4><p>Lou a 4 bonbons. Elle en reçoit 5, puis elle en mange 2.</p><h4>🔎 Je vais t’aider à comprendre étape par étape</h4><p class="mmp-etape"><b>Étape 1 :</b> 4 + 5 = 9.</p><p class="mmp-etape"><b>Étape 2 :</b> 9 − 2 = 7.</p><h4>🖼️ Regarde l’image avec les bonbons</h4><div class="mmp-img">'+ligne('Au départ, on a 4 bonbons.',B(4))+ligne('On ajoute 5 bonbons.',B(5))+ligne('Puis on retire 2 bonbons.','<s>'+B(2)+'</s>')+ligne('Il nous reste 7 bonbons.',B(7))+'</div><h4>💡 Mon astuce</h4><p>Je fais une chose à la fois, dans l’ordre de l’histoire.</p><h4>📝 À toi de jouer : essaie de faire seul cet exercice</h4><p>Un bus a 6 passagers. 3 montent, puis 4 descendent. Combien en reste-t-il ?</p><details><summary>Voir la correction</summary><p>6 + 3 = 9.</p><p>9 − 4 = 5.</p><p>Il reste 5 passagers.</p></details>';
+function modeler(a){
+ var b=a.closest('.lesson-book'),m=b&&b.id.match(/^lesson-(\d+)-(\d+)$/),s=m&&window.S&&S[m[1]];
+ if(!s||!/^prim_(CP|CE1|CE2)_/.test(s.id))return;
+ a.classList.add('mmp-modele');
+ var l=s.f[m[2]];
+ if(s.id==='prim_CP_maths'&&/^Ajouter et enlever/.test(l[0])){a.innerHTML=LOU;return}
+ var H=[].slice.call(a.querySelectorAll(':scope>h4'));
+ function h(r){return H.filter(function(x){return r.test(x.textContent)})[0]}
+ var x=h(/petite histoire/);if(x)x.textContent='🧺 Commençons par une petite histoire';
+ var c=h(/Je comprends/);
+ if(c){c.textContent='🔎 Je vais t’aider à comprendre étape par étape';
+  var n=c.nextElementSibling,k=0;
+  while(n&&n.tagName!=='H4'){if(n.tagName==='P'){n.classList.add('mmp-etape');var e=document.createElement('b');e.textContent='Étape '+(++k)+' : ';n.prepend(e)}n=n.nextElementSibling}}
+ var f=a.querySelector(':scope>figure,:scope>.mmp-illu'),as=h(/astuce/);
+ if(f&&as){var t=document.createElement('h4');t.textContent='🖼️ Regarde l’image';var q=f.nextElementSibling;a.insertBefore(t,as);a.insertBefore(f,as);if(q&&q.tagName==='SMALL')a.insertBefore(q,as)}
+ var ex=h(/À toi/);if(ex)ex.textContent='📝 À toi de jouer : essaie de faire seul cet exercice';
+}
+function tout(){document.querySelectorAll('article.mmp-clair:not(.mmp-modele)').forEach(modeler)}
+window.addEventListener('load',function(){new MutationObserver(tout).observe(document.body,{childList:true,subtree:true});tout()});
+})();
+</script>
 <script id="mmp-voix-v76">
 /* Assistant vocal CP, CE1, CE2 : lit les textes affichés, sans les modifier. Voix de l'appareil, aucun micro, aucun envoi de données par l'application. */
 (function(){
@@ -15723,6 +15792,15 @@ function eclaire(p){eteindre();if(!p.el||!p.el.isConnected)return;var c=p.cadre|
 function message(t){$('.mmp-vx-msg').forEach(function(e){e.remove()});var b=document.querySelector('.mmp-vx-bar');if(!b)return;var p=document.createElement('p');p.className='mmp-vx-msg';p.setAttribute('role','alert');p.textContent=t;b.appendChild(p)}
 var SANS='Aucune voix française n’est installée sur cet appareil. Un parent peut toucher « Voix » pour savoir quoi faire.';
 /* file : [{t:texte affiché, dit:texte à dire, el, de, a, ang, pause}] */
+function allure(q){ /* [vitesse, ton, pause en plus] selon le texte */
+ var t=q.t,el=q.p.el,v=.78,h=1.05,p=200;
+ if(el&&/^H\d$/.test(el.tagName)){v=.74;p=350}
+ else if(/\b(égale|plus|moins|fois|divisé)\b.*\d|\d.*\b(égale|plus|moins|fois|divisé)\b/.test(t)){v=.66;p=500}
+ else if(/^Étape \d/.test(t)){v=.72;p=400}
+ else if(t.length>90){v=.73}
+ if(/\?\s*$/.test(t)){h=1.15;p+=300}else if(/!\s*$/.test(t)){h=1.2;v+=.03}
+ if(q.l==='en')v=Math.min(v,.72);
+ return [R.lent?v-.14:v,h,p]}
 function lire(file,bouton,fin){
  stop();if(!SY||!window.SpeechSynthesisUtterance){message('Ce navigateur ne sait pas lire à voix haute. Essaie avec Chrome, Edge ou Safari.');return}
  var tout=SY.getVoices();if(tout.length&&!liste('fr').length&&!liste('fra').length){message(SANS);return}
@@ -15734,10 +15812,10 @@ function lire(file,bouton,fin){
   var q=Q[i++];if(q.p.el&&!q.p.el.isConnected){stop();return}
   var u=new SpeechSynthesisUtterance(q.t),v=voix(q.l)||(q.l==='en'?voix('fr'):null);
   u.lang=v?v.lang.replace('_','-'):(q.l==='en'?'en-GB':'fr-FR');if(v)u.voice=v;
-  u.rate=R.lent?.65:(q.l==='en'?.8:.88);u.pitch=1.05;u.volume=1;
-  var fait=false;function ok(){if(fait)return;fait=true;clearTimeout(g);if(moi===jeton)setTimeout(suite,q.pause*(R.lent?1.6:1))}
+  var a=allure(q);u.rate=a[0];u.pitch=a[1];u.volume=1;
+  var fait=false;function ok(){if(fait)return;fait=true;clearTimeout(g);if(moi===jeton)setTimeout(suite,(q.pause+a[2])*(R.lent?1.5:1))}
   u.onend=ok;u.onerror=function(e){if(moi!==jeton)return;if(e.error==='not-allowed'){stop();return}ok()};
-  var g=setTimeout(function(){if(moi===jeton&&!fait){SY.cancel();ok()}},5000+q.t.length*(R.lent?190:140));
+  var g=setTimeout(function(){if(moi===jeton&&!fait){SY.cancel();ok()}},6000+q.t.length*(R.lent?230:180));
   eclaire(q.p);garder=u;SY.speak(u)}
  setTimeout(suite,60)}
 
