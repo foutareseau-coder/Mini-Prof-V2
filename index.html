@@ -15680,6 +15680,29 @@ function tout(){document.querySelectorAll('article.mmp-clair:not(.mmp-modele)').
 window.addEventListener('load',function(){new MutationObserver(tout).observe(document.body,{childList:true,subtree:true});tout()});
 })();
 </script>
+<style>.mmp-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.1;font-size:.9em;margin:0 .15em}.mmp-frac>span{padding:0 .2em}.mmp-frac>.n{border-bottom:2px solid currentColor}.mmp-frac>.s{font-size:0;line-height:0;padding:0}</style>
+<script id="mmp-fractions-v82">
+(function(){
+var RE=/(^|[^\d\/,.])(\d{1,4})\/(\d{1,4})(?![\d\/]|[,.]\d)/g;
+var HORS='script,style,textarea,input,select,option,svg,math,code,pre,.mmp-frac,.katex,[contenteditable]';
+function part(c,t){var e=document.createElement('span');e.className=c;e.textContent=t;return e}
+function noeud(n){
+ var t=n.data;if(t.indexOf('/')<0||!n.parentElement||n.parentElement.closest(HORS))return;
+ RE.lastIndex=0;var m,d=0,f=document.createDocumentFragment();
+ while((m=RE.exec(t))){var i=m.index+m[1].length,x=part('mmp-frac','');
+  x.append(part('n',m[2]),part('s','/'),part('d',m[3]));f.append(t.slice(d,i),x);d=RE.lastIndex}
+ if(!d)return;f.append(t.slice(d));n.replaceWith(f);
+}
+function passer(r){
+ if(r.nodeType===3){noeud(r);return}if(r.nodeType!==1)return;
+ var w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT),L=[],n;while((n=w.nextNode()))L.push(n);L.forEach(noeud);
+}
+window.addEventListener('load',function(){
+ passer(document.body);
+ new MutationObserver(function(M){M.forEach(function(m){if(m.type==='characterData')noeud(m.target);else m.addedNodes.forEach(passer)})}).observe(document.body,{childList:true,subtree:true,characterData:true});
+});
+})();
+</script>
 <script id="mmp-voix-v76">
 /* Assistant vocal CP, CE1, CE2 : lit les textes affichés, sans les modifier. Voix de l'appareil, aucun micro, aucun envoi de données par l'application. */
 (function(){
